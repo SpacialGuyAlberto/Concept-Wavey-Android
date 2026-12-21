@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.wavey.core.models.PersonalityAxis
+import com.wavey.core.models.PersonalityVector
 import com.wavey.core.protocols.ProfileRepository
 import com.wavey.core.protocols.ResonanceCalculating
 import com.wavey.core.repositories.SeedPeopleData
@@ -51,7 +52,10 @@ class ProfileHubViewModel(
         get() = resonanceCalculator.synthesizePortrait(vector, customNote = "")
 
     fun updateAxis(axis: PersonalityAxis, value: Double) {
-        val updated = vector.withAxis(axis, value)
+        applyVector(vector.withAxis(axis, value))
+    }
+
+    fun applyVector(updated: PersonalityVector) {
         vector = updated
         scope.launch {
             runCatching { profileRepository.updateCurrentUserVector(updated) }

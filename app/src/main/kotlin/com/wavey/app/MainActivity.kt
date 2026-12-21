@@ -12,11 +12,16 @@ import com.wavey.ui.viewmodels.AppRoute
 import com.wavey.ui.views.WaveyRootView
 
 class MainActivity : ComponentActivity() {
-    // Dependency Injection root:
-    // - Use DatabaseBackendMode.InMemory for instant offline previews/demos
-    // - Use DatabaseBackendMode.LocalPostgres() to connect to local PostgreSQL via PostgREST (Database/docker-compose.yml)
-    // - Use DatabaseBackendMode.Supabase(projectUrl, anonKey) when ready to switch to Supabase
-    private val container = WaveyAppContainer(mode = DatabaseBackendMode.InMemory)
+    // Dependency Injection root connected to Friend-Wave Supabase backend:
+    // - Uses BuildConfig.SUPABASE_URL & BuildConfig.SUPABASE_PUBLISHABLE_KEY (from local.properties or defaults)
+    // - Gracefully falls back to offline seed data when unauthenticated or offline
+    private val container = WaveyAppContainer(
+        mode = DatabaseBackendMode.Supabase(
+            projectUrl = BuildConfig.SUPABASE_URL,
+            anonKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+            isProduction = !BuildConfig.DEBUG,
+        ),
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

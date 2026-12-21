@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+val supabaseUrl = (localProps.getProperty("SUPABASE_URL")
+    ?: System.getenv("SUPABASE_URL")
+    ?: "https://ggqgsqbwhichmfcatsra.supabase.co").trim()
+val supabasePublishableKey = (localProps.getProperty("SUPABASE_PUBLISHABLE_KEY")
+    ?: localProps.getProperty("SUPABASE_ANON_KEY")
+    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")
+    ?: "sb_publishable_hwiztYy0zefb4qLmaR8XDg_Ew3PcOZK").trim()
 
 android {
     namespace = "com.wavey.app"
@@ -14,6 +30,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
 
     buildTypes {
@@ -33,6 +52,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

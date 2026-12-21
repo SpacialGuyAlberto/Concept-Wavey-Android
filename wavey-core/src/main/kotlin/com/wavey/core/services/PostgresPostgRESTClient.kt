@@ -18,6 +18,7 @@ data class PostgresEndpointConfig(
     val baseUrl: String,
     val apiKey: String? = null,
     val bearerToken: String? = null,
+    val accessTokenProvider: (() -> String?)? = null,
 ) {
     companion object {
         val localPostgres = PostgresEndpointConfig(baseUrl = "http://127.0.0.1:3000")
@@ -27,12 +28,14 @@ data class PostgresEndpointConfig(
             projectUrl: String,
             anonKey: String,
             accessToken: String? = null,
+            accessTokenProvider: (() -> String?)? = null,
         ): PostgresEndpointConfig {
             val cleanBase = projectUrl.trimEnd('/')
             return PostgresEndpointConfig(
                 baseUrl = "$cleanBase/rest/v1",
                 apiKey = anonKey,
                 bearerToken = accessToken ?: anonKey,
+                accessTokenProvider = accessTokenProvider,
             )
         }
     }
@@ -64,6 +67,13 @@ interface PostgRESTTransport {
         body: Body,
         serializer: SerializationStrategy<Body>,
     )
+
+    suspend fun <Body, Response> rpc(
+        functionName: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+        deserializer: DeserializationStrategy<Response>,
+    ): Response
 }
 
 class PostgresPostgRESTClient(
@@ -126,6 +136,18 @@ class PostgresPostgRESTClient(
         }
     }
 
+    override suspend fun <Body, Response> rpc(
+        functionName: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+        deserializer: DeserializationStrategy<Response>,
+    ): Response = post(
+        path = "rpc/${functionName.trimStart('/')}",
+        body = body,
+        serializer = serializer,
+        deserializer = deserializer,
+    )
+
     private fun openConnection(
         path: String,
         method: String,
@@ -149,7 +171,8 @@ class PostgresPostgRESTClient(
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("Accept", "application/json")
         config.apiKey?.let { conn.setRequestProperty("apikey", it) }
-        config.bearerToken?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+        val activeBearer = config.accessTokenProvider?.invoke() ?: config.bearerToken
+        activeBearer?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
         return conn
     }
 

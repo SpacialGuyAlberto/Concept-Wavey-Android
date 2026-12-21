@@ -4,11 +4,17 @@ import com.wavey.core.models.AcceptedMeeting
 import com.wavey.core.models.CalendarEvent
 import com.wavey.core.models.IdentityVerification
 import com.wavey.core.models.KiezMedal
+import com.wavey.core.models.MapConciergeResult
 import com.wavey.core.models.MapLayerFilter
 import com.wavey.core.models.MapPlace
+import com.wavey.core.models.OralAffinityResult
+import com.wavey.core.models.OralAffinityTurn
 import com.wavey.core.models.Person
 import com.wavey.core.models.PersonalityVector
+import com.wavey.core.models.SocialAssistantResult
+import com.wavey.core.models.SupabaseSession
 import com.wavey.core.models.UserProfile
+import com.wavey.core.models.VisibilitySettings
 
 // Interface Segregation (ISP) & Dependency Inversion (DIP)
 // Each repository handles a single aggregate so ViewModels depend only on
@@ -69,4 +75,39 @@ sealed interface SearchImpulseAction {
 
 interface SearchIntentParsing {
     fun parse(rawText: String): SearchImpulseAction
+}
+
+interface SupabaseAuthProviding {
+    val currentSession: SupabaseSession?
+    val activeAccessToken: String?
+    suspend fun signInWithPassword(email: String, password: String): SupabaseSession
+    suspend fun signUp(email: String, password: String, fullName: String): SupabaseSession
+    suspend fun signInAnonymously(): SupabaseSession
+    suspend fun signOut()
+}
+
+interface FriendWaveIntelligenceProviding {
+    suspend fun completeOralAffinityTest(
+        turns: List<OralAffinityTurn>,
+        language: String = "es",
+    ): OralAffinityResult
+
+    suspend fun askSocialAssistant(
+        prompt: String,
+        language: String = "es",
+        latitude: Double = 49.4598,
+        longitude: Double = 10.9710,
+        city: String = "Nürnberg",
+    ): SocialAssistantResult
+
+    suspend fun askMapConcierge(
+        query: String,
+        spots: List<MapPlace>,
+        friends: List<Person>,
+        language: String = "es",
+    ): MapConciergeResult
+
+    suspend fun joinEvent(eventId: String): Boolean
+    suspend fun searchPlaces(query: String, latitude: Double, longitude: Double): String
+    suspend fun syncVisibilitySettings(settings: VisibilitySettings): Boolean
 }

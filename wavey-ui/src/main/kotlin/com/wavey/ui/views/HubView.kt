@@ -54,6 +54,7 @@ import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
 import com.wavey.ui.viewmodels.AppRoute
 import com.wavey.ui.viewmodels.AppRouterViewModel
+import com.wavey.ui.viewmodels.FriendWaveViewModel
 import com.wavey.ui.viewmodels.MeetingsViewModel
 import com.wavey.ui.viewmodels.ProfileHubViewModel
 import java.util.Locale
@@ -64,6 +65,7 @@ fun HubView(
     router: AppRouterViewModel,
     profileVM: ProfileHubViewModel,
     meetingsVM: MeetingsViewModel,
+    friendWaveVM: FriendWaveViewModel,
     onOpenTischeOnMap: () -> Unit,
     onSubmitImpulse: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -77,6 +79,14 @@ fun HubView(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // 0. Friend-Wave Supabase & 12D Oral Affinity Control Card
+        FriendWaveHubCard(
+            friendWaveVM = friendWaveVM,
+            isDark = isDark,
+            onOpenAuth = { friendWaveVM.authModalOpen = true },
+            onOpenOralTest = { friendWaveVM.oralModalOpen = true },
+        )
+
         // 1. Accepted Meetings Banner
         Column(
             modifier = Modifier

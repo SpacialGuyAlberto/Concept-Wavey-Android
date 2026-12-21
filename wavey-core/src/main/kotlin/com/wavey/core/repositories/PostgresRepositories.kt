@@ -140,7 +140,7 @@ class PostgresWaveyRepository(
 
     override suspend fun fetchPeople(): List<Person> = runCatching {
         val rows = client.get(
-            path = "profiles",
+            path = "wavey_profiles",
             query = listOf("id" to "neq.luis", "order" to "distance_meters.asc"),
             deserializer = ListSerializer(ProfileRow.serializer()),
         )

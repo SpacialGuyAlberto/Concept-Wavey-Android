@@ -52,6 +52,7 @@ import com.wavey.ui.theme.fromHex
 import com.wavey.ui.viewmodels.AppRoute
 import com.wavey.ui.viewmodels.AppRouterViewModel
 import com.wavey.ui.viewmodels.DiscoveryViewModel
+import com.wavey.ui.viewmodels.FriendWaveViewModel
 import com.wavey.ui.viewmodels.MapCalendarViewModel
 import com.wavey.ui.viewmodels.MeetingsViewModel
 import com.wavey.ui.viewmodels.ProfileHubViewModel
@@ -70,6 +71,14 @@ fun WaveyRootView(
     val mapVM = remember { MapCalendarViewModel(container.placeRepository, container.eventRepository) }
     val meetingsVM = remember { MeetingsViewModel(container.meetingRepository) }
     val profileVM = remember { ProfileHubViewModel(container.profileRepository, container.resonanceCalculator, scope) }
+    val friendWaveVM = remember {
+        FriendWaveViewModel(
+            supabaseConfig = container.supabaseConfig,
+            authService = container.authService,
+            intelligenceService = container.friendWaveService,
+            scope = scope,
+        )
+    }
 
     LaunchedEffect(Unit) {
         launch { discoveryVM.load() }
@@ -84,6 +93,19 @@ fun WaveyRootView(
     }
 
     fun handleImpulse(rawText: String) {
+        val safetyVerdict = friendWaveVM.evaluateSafety(rawText)
+        if (safetyVerdict.isBlocked) {
+            router.voiceModalOpen = false
+            router.quadMenuOpen = false
+            return
+        }
+        if (rawText.trim().length >= 4) {
+            friendWaveVM.askSocialAssistant(prompt = rawText, city = router.currentAreaName) { ai ->
+                if (ai.spokenReply.isNotBlank()) {
+                    router.showToast(ai.spokenReply)
+                }
+            }
+        }
         when (val action = router.parseImpulse(rawText)) {
             SearchImpulseAction.ShowHint -> {
                 router.pulseWave()
@@ -147,6 +169,7 @@ fun WaveyRootView(
                         router = router,
                         profileVM = profileVM,
                         meetingsVM = meetingsVM,
+                        friendWaveVM = friendWaveVM,
                         onOpenTischeOnMap = {
                             mapVM.selectedDayOffset = 0
                             mapVM.activeLayer = com.wavey.core.models.MapLayerFilter.TISCHE
@@ -428,6 +451,53 @@ fun WaveyRootView(
                 discoveryVM = discoveryVM,
                 isDark = isDark,
                 onClose = { router.stampBreakdownMemberIds = null },
+            )
+        }
+    }
+
+    if (friendWaveVM.authModalOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { friendWaveVM.authModalOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = WaveyPalette.cardSurface(isDark),
+        ) {
+            SupabaseAuthModalView(
+                friendWaveVM = friendWaveVM,
+                isDark = isDark,
+                onToast = { router.showToast(it) },
+                onClose = { friendWaveVM.authModalOpen = false },
+            )
+        }
+    }
+
+    if (friendWaveVM.oralModalOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { friendWaveVM.oralModalOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = WaveyPalette.cardSurface(isDark),
+        ) {
+            OralAffinityTestModalView(
+                friendWaveVM = friendWaveVM,
+                isDark = isDark,
+                onCompleted = { res ->
+                    profileVM.applyVector(res.toPersonalityVector5D())
+                    router.showToast("Vector 12D sincronizado: ${res.archetype}")
+                },
+                onClose = { friendWaveVM.oralModalOpen = false },
+            )
+        }
+    }
+
+    friendWaveVM.activeSafetyVerdict?.let { verdict ->
+        ModalBottomSheet(
+            onDismissRequest = { friendWaveVM.activeSafetyVerdict = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = WaveyPalette.cardSurface(isDark),
+        ) {
+            SafetyShieldAlertModalView(
+                verdict = verdict,
+                isDark = isDark,
+                onDismiss = { friendWaveVM.activeSafetyVerdict = null },
             )
         }
     }
