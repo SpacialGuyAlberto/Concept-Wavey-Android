@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wavey-postgres
+    environment:
+      POSTGRES_DB: wavey
+      POSTGRES_USER: wavey_app
+      POSTGRES_PASSWORD: wavey_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - wavey_pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+
+  # PostgREST provides the exact same REST API contract that Supabase uses,
+  # allowing the Swift client to switch from local Postgres to Supabase via config only.
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    container_name: wavey-postgrest
+    depends_on:
+      - postgres
+    environment:
+      PGRST_DB_URI: postgres://wavey_app:wavey_dev_password@postgres:5432/wavey
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: wavey_app
+    ports:
+      - "3000:3000"
+
+volumes:
+  wavey_pgdata:
