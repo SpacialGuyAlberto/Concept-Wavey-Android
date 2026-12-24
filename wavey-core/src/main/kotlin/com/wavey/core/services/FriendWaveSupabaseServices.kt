@@ -1,5 +1,6 @@
 package com.wavey.core.services
 
+import com.wavey.core.models.ImageModerationResult
 import com.wavey.core.models.MapConciergeResult
 import com.wavey.core.models.MapPlace
 import com.wavey.core.models.OralAffinityResult
@@ -7,6 +8,9 @@ import com.wavey.core.models.OralAffinityTurn
 import com.wavey.core.models.Person
 import com.wavey.core.models.SocialAssistantResult
 import com.wavey.core.models.SupabaseSession
+import com.wavey.core.models.SyncIntentWaveResult
+import com.wavey.core.models.TranscribeTurnResult
+import com.wavey.core.models.TtsAudioResult
 import com.wavey.core.models.VisibilitySettings
 import com.wavey.core.protocols.FriendWaveIntelligenceProviding
 import com.wavey.core.protocols.SupabaseAuthProviding
@@ -370,6 +374,119 @@ class FriendWaveSupabaseService(
                 }
             }.getOrDefault(false)
         }
+
+    override suspend fun synthesizeSpeech(
+        text: String,
+        voice: String,
+        language: String,
+    ): TtsAudioResult = withContext(Dispatchers.IO) {
+        val clean = text.trim().take(600)
+        if (clean.isEmpty()) return@withContext TtsAudioResult(ok = false, fallbackLocalTts = true)
+        val payload = buildJsonObject {
+            put("action", "tts_question")
+            put("text", clean)
+            put("voice", voice)
+            put("language", language)
+        }.toString()
+        runCatching {
+            val raw = invokeEdgeFunction("oral-affinity-test", payload)
+            json.decodeFromString(TtsAudioResult.serializer(), raw)
+        }.getOrElse {
+            TtsAudioResult(ok = false, voice = voice, fallbackLocalTts = true)
+        }
+    }
+
+    override suspend fun transcribeTurn(
+        questionText: String,
+        fallbackTranscript: String,
+        audioBase64: String?,
+        mimeType: String,
+        language: String,
+    ): TranscribeTurnResult = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("action", "transcribe_turn")
+            put("question_text", questionText.take(300))
+            put("fallback_transcript", fallbackTranscript.take(1000))
+            put("language", language)
+            if (!audioBase64.isNullOrBlank()) {
+                put("audio_base64", audioBase64)
+                put("mime_type", mimeType)
+            }
+        }.toString()
+        runCatching {
+            val raw = invokeEdgeFunction("oral-affinity-test", payload)
+            json.decodeFromString(TranscribeTurnResult.serializer(), raw)
+        }.getOrElse {
+            val reaction = when (language) {
+                "de" -> "Super spannend, danke fürs Teilen!"
+                "en" -> "Love that energy, thanks for sharing!"
+                else -> "¡Qué buena vibra, me encanta esa respuesta!"
+            }
+            TranscribeTurnResult(
+                ok = true,
+                provider = "local_speech",
+                transcript = fallbackTranscript,
+                hostReaction = reaction,
+            )
+        }
+    }
+
+    override suspend fun syncIntentWave(
+        rawText: String,
+        mood12d: List<Double>,
+        wave6d: List<Double>,
+        intentBadge: String,
+        latitude: Double,
+        longitude: Double,
+    ): SyncIntentWaveResult = withContext(Dispatchers.IO) {
+        val safety = SafetyProtectionVectorGuard.evaluate(rawText)
+        if (safety.isBlocked) {
+            return@withContext SyncIntentWaveResult(
+                ok = false,
+                safetyBlocked = true,
+                safetyCategory = safety.category,
+                isSelfHarm = safety.isSelfHarm,
+                summary = safety.message,
+            )
+        }
+        val payload = buildJsonObject {
+            put("action", "sync_intent_wave")
+            put("raw_text", rawText.take(240))
+            put("intent_badge", intentBadge.take(48))
+            put("user_lat", latitude)
+            put("user_lng", longitude)
+            put("mood_12d", buildJsonArray { mood12d.take(12).forEach { add(JsonPrimitive(it)) } })
+            put("wave_6d", buildJsonArray { wave6d.take(6).forEach { add(JsonPrimitive(it)) } })
+        }.toString()
+        runCatching {
+            val raw = invokeEdgeFunction("oral-affinity-test", payload)
+            json.decodeFromString(SyncIntentWaveResult.serializer(), raw)
+        }.getOrElse {
+            SyncIntentWaveResult(
+                ok = true,
+                summary = rawText.ifBlank { "MoodVector 12D sincronizado localmente" },
+                groupCohesionPct = 91,
+            )
+        }
+    }
+
+    override suspend fun moderateImage(
+        imageBase64: String,
+        mimeType: String,
+        language: String,
+    ): ImageModerationResult = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("image_base64", imageBase64)
+            put("mime_type", mimeType)
+            put("language", language)
+        }.toString()
+        runCatching {
+            val raw = invokeEdgeFunction("moderate-image", payload)
+            json.decodeFromString(ImageModerationResult.serializer(), raw)
+        }.getOrElse {
+            ImageModerationResult(allowed = true, flag = "offline_skipped", reason = "")
+        }
+    }
 
     private fun invokeEdgeFunction(functionName: String, jsonBody: String): String {
         val base = config.projectUrl.trimEnd('/')

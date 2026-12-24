@@ -155,3 +155,56 @@ data class VisibilitySettings(
     val isInvisible: Boolean = false,
     val isLiveNow: Boolean = true,
 )
+
+enum class WaveyVoiceOption(
+    val apiName: String,
+    val displayName: String,
+    val subtitle: String,
+) {
+    AOEDE("Aoede", "Aoede", "Cálida, natural y cercana"),
+    PUCK("Puck", "Puck", "Dinámica, espontánea y alegre"),
+    LEDA("Leda", "Leda", "Serena, empática y pausada"),
+    KORE("Kore", "Kore", "Clara, editorial y expresiva");
+
+    companion object {
+        fun fromApiName(raw: String?): WaveyVoiceOption =
+            entries.firstOrNull { it.apiName.equals(raw, ignoreCase = true) } ?: AOEDE
+    }
+}
+
+@Serializable
+data class TtsAudioResult(
+    val ok: Boolean = false,
+    val provider: String = "",
+    val voice: String = "Aoede",
+    @SerialName("audio_base64") val audioBase64: String? = null,
+    @SerialName("mime_type") val mimeType: String = "audio/wav",
+    @SerialName("fallback_local_tts") val fallbackLocalTts: Boolean = false,
+)
+
+@Serializable
+data class TranscribeTurnResult(
+    val ok: Boolean = true,
+    val provider: String = "local_speech",
+    val transcript: String = "",
+    @SerialName("host_reaction") val hostReaction: String = "",
+)
+
+@Serializable
+data class SyncIntentWaveResult(
+    val ok: Boolean = true,
+    @SerialName("safety_blocked") val safetyBlocked: Boolean = false,
+    @SerialName("safety_category") val safetyCategory: String = "none",
+    @SerialName("is_self_harm") val isSelfHarm: Boolean = false,
+    val summary: String = "",
+    @SerialName("group_cohesion_pct") val groupCohesionPct: Int = 91,
+    @SerialName("embedded_256d") val embedded256d: Boolean = false,
+)
+
+@Serializable
+data class ImageModerationResult(
+    val allowed: Boolean = true,
+    val flag: String = "safe",
+    val reason: String = "",
+    @SerialName("photo_vector") val photoVector: List<Double> = emptyList(),
+)

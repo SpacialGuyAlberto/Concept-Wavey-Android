@@ -83,8 +83,11 @@ fun HubView(
         FriendWaveHubCard(
             friendWaveVM = friendWaveVM,
             isDark = isDark,
+            activeWaveTags = router.activeWaveTags,
             onOpenAuth = { friendWaveVM.authModalOpen = true },
             onOpenOralTest = { friendWaveVM.oralModalOpen = true },
+            onOpenVoiceSelector = { friendWaveVM.voiceSelectorModalOpen = true },
+            onToast = { router.showToast(it) },
         )
 
         // 1. Accepted Meetings Banner

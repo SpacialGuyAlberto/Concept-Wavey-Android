@@ -31,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import com.wavey.core.di.WaveyAppContainer
 import com.wavey.core.models.Person
 import com.wavey.core.protocols.SearchImpulseAction
 import com.wavey.core.repositories.SeedEventsData
+import com.wavey.ui.services.AndroidVoiceEngine
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
@@ -66,6 +69,7 @@ fun WaveyRootView(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val router = remember { AppRouterViewModel(container.searchIntentParser, scope, initialRoute) }
     val discoveryVM = remember { DiscoveryViewModel(container.personRepository, container.resonanceCalculator) }
     val mapVM = remember { MapCalendarViewModel(container.placeRepository, container.eventRepository) }
@@ -76,8 +80,13 @@ fun WaveyRootView(
             supabaseConfig = container.supabaseConfig,
             authService = container.authService,
             intelligenceService = container.friendWaveService,
+            voiceEngine = AndroidVoiceEngine(context),
             scope = scope,
         )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { friendWaveVM.release() }
     }
 
     LaunchedEffect(Unit) {
@@ -372,7 +381,13 @@ fun WaveyRootView(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = WaveyPalette.cardSurface(isDark),
         ) {
-            VoiceImpulseModalView(isDark = isDark, onSelectPhrase = ::handleImpulse, onClose = { router.voiceModalOpen = false })
+            VoiceImpulseModalView(
+                friendWaveVM = friendWaveVM,
+                isDark = isDark,
+                onSelectPhrase = ::handleImpulse,
+                onOpenVoiceSelector = { friendWaveVM.voiceSelectorModalOpen = true },
+                onClose = { router.voiceModalOpen = false },
+            )
         }
     }
 
@@ -498,6 +513,20 @@ fun WaveyRootView(
                 verdict = verdict,
                 isDark = isDark,
                 onDismiss = { friendWaveVM.activeSafetyVerdict = null },
+            )
+        }
+    }
+
+    if (friendWaveVM.voiceSelectorModalOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { friendWaveVM.voiceSelectorModalOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = WaveyPalette.cardSurface(isDark),
+        ) {
+            WaveyVoiceSelectorModalView(
+                friendWaveVM = friendWaveVM,
+                isDark = isDark,
+                onClose = { friendWaveVM.voiceSelectorModalOpen = false },
             )
         }
     }

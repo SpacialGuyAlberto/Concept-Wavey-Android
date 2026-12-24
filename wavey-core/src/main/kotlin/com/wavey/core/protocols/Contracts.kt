@@ -3,6 +3,7 @@ package com.wavey.core.protocols
 import com.wavey.core.models.AcceptedMeeting
 import com.wavey.core.models.CalendarEvent
 import com.wavey.core.models.IdentityVerification
+import com.wavey.core.models.ImageModerationResult
 import com.wavey.core.models.KiezMedal
 import com.wavey.core.models.MapConciergeResult
 import com.wavey.core.models.MapLayerFilter
@@ -13,6 +14,9 @@ import com.wavey.core.models.Person
 import com.wavey.core.models.PersonalityVector
 import com.wavey.core.models.SocialAssistantResult
 import com.wavey.core.models.SupabaseSession
+import com.wavey.core.models.SyncIntentWaveResult
+import com.wavey.core.models.TranscribeTurnResult
+import com.wavey.core.models.TtsAudioResult
 import com.wavey.core.models.UserProfile
 import com.wavey.core.models.VisibilitySettings
 
@@ -110,4 +114,33 @@ interface FriendWaveIntelligenceProviding {
     suspend fun joinEvent(eventId: String): Boolean
     suspend fun searchPlaces(query: String, latitude: Double, longitude: Double): String
     suspend fun syncVisibilitySettings(settings: VisibilitySettings): Boolean
+
+    suspend fun synthesizeSpeech(
+        text: String,
+        voice: String = "Aoede",
+        language: String = "es",
+    ): TtsAudioResult
+
+    suspend fun transcribeTurn(
+        questionText: String,
+        fallbackTranscript: String,
+        audioBase64: String? = null,
+        mimeType: String = "audio/wav",
+        language: String = "es",
+    ): TranscribeTurnResult
+
+    suspend fun syncIntentWave(
+        rawText: String,
+        mood12d: List<Double> = List(12) { 70.0 },
+        wave6d: List<Double> = List(6) { 0.7 },
+        intentBadge: String = "",
+        latitude: Double = 49.4598,
+        longitude: Double = 10.9710,
+    ): SyncIntentWaveResult
+
+    suspend fun moderateImage(
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        language: String = "es",
+    ): ImageModerationResult
 }

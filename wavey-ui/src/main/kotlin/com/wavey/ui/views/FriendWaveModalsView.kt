@@ -1,5 +1,9 @@
 package com.wavey.ui.views
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,11 +21,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -38,11 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.wavey.core.models.OralAffinityResult
 import com.wavey.core.models.SafetyShieldVerdict
+import com.wavey.core.models.WaveyVoiceOption
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
@@ -53,8 +66,11 @@ import java.util.Locale
 fun FriendWaveHubCard(
     friendWaveVM: FriendWaveViewModel,
     isDark: Boolean,
+    activeWaveTags: List<String>,
     onOpenAuth: () -> Unit,
     onOpenOralTest: () -> Unit,
+    onOpenVoiceSelector: () -> Unit,
+    onToast: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val coral = Color.fromHex(if (isDark) "#FFB27E" else "#C24E06")
@@ -81,7 +97,7 @@ fun FriendWaveHubCard(
             ) {
                 Icon(Icons.Filled.CloudDone, contentDescription = null, tint = teal, modifier = Modifier.size(16.dp))
                 Text(
-                    text = "FRIEND-WAVE · SUPABASE LIVE",
+                    text = "FRIEND-WAVE · VOZ IA & SUPABASE",
                     style = WaveyTypography.mono(9.5f),
                     color = teal,
                 )
@@ -108,6 +124,56 @@ fun FriendWaveHubCard(
             style = WaveyTypography.body(11.5f),
             color = WaveyPalette.secondaryText(isDark),
         )
+
+        // Voice Selector & Intent Wave Sync quick pills
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(WaveyPalette.subtleSurface(isDark))
+                    .border(1.dp, coral.copy(alpha = 0.5f), RoundedCornerShape(percent = 50))
+                    .clickable { onOpenVoiceSelector() }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = coral, modifier = Modifier.size(14.dp))
+                Text(
+                    text = "Voz: ${friendWaveVM.selectedVoice.displayName} (${friendWaveVM.selectedLanguage.uppercase()})",
+                    style = WaveyTypography.mono(9.5f),
+                    color = WaveyPalette.primaryText(isDark),
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(WaveyPalette.subtleSurface(isDark))
+                    .border(1.dp, teal.copy(alpha = 0.5f), RoundedCornerShape(percent = 50))
+                    .clickable {
+                        friendWaveVM.syncIntentWave(
+                            rawText = "",
+                            activeWaveTags = activeWaveTags,
+                            onDone = onToast,
+                        )
+                    }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = teal, modifier = Modifier.size(14.dp))
+                Text(
+                    text = "Sync Mood 12D",
+                    style = WaveyTypography.mono(9.5f),
+                    color = WaveyPalette.primaryText(isDark),
+                )
+            }
+        }
 
         friendWaveVM.oralResult?.let { result ->
             Column(
@@ -139,13 +205,30 @@ fun FriendWaveHubCard(
                         .clip(RoundedCornerShape(14.dp))
                         .background(teal.copy(alpha = 0.12f))
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = "GESPRÄCH KI · ${ai.intentBadge.ifBlank { "VECTOR ACTIVO" }}",
-                        style = WaveyTypography.mono(9f),
-                        color = teal,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "GESPRÄCH KI · ${ai.intentBadge.ifBlank { "VECTOR ACTIVO" }}",
+                            style = WaveyTypography.mono(9f),
+                            color = teal,
+                        )
+                        Icon(
+                            imageVector = if (friendWaveVM.isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Escuchar respuesta",
+                            tint = teal,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable {
+                                    if (friendWaveVM.isSpeaking) friendWaveVM.stopSpeaking()
+                                    else friendWaveVM.speak(ai.spokenReply)
+                                },
+                        )
+                    }
                     Text(
                         text = ai.spokenReply,
                         style = WaveyTypography.body(11.5f),
@@ -245,6 +328,104 @@ fun FriendWaveHubCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun WaveyVoiceSelectorModalView(
+    friendWaveVM: FriendWaveViewModel,
+    isDark: Boolean,
+    onClose: () -> Unit,
+) {
+    val teal = Color.fromHex(if (isDark) "#5EEAD4" else "#0F766E")
+    val coral = Color.fromHex(if (isDark) "#FFB27E" else "#C24E06")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("✦ WAVEY · VOZ NEURAL GEMINI TTS", style = WaveyTypography.mono(9.5f), color = teal)
+        Text("Elige la voz de Wavey", style = WaveyTypography.serif(24f), color = WaveyPalette.primaryText(isDark))
+
+        // Language picker
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("es" to "Español", "de" to "Deutsch", "en" to "English").forEach { (code, label) ->
+                val active = friendWaveVM.selectedLanguage == code
+                Text(
+                    text = label,
+                    style = WaveyTypography.mono(10f),
+                    color = if (active) Color(0xFF0B131A) else WaveyPalette.primaryText(isDark),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (active) teal else WaveyPalette.subtleSurface(isDark))
+                        .clickable { friendWaveVM.selectedLanguage = code }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        // Voice options
+        WaveyVoiceOption.entries.forEach { option ->
+            val selected = friendWaveVM.selectedVoice == option
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (selected) teal.copy(alpha = 0.16f) else WaveyPalette.subtleSurface(isDark))
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) teal else WaveyPalette.border(isDark),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    .clickable { friendWaveVM.previewVoice(option) }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(option.displayName, style = WaveyTypography.body(14f, FontWeight.Bold), color = WaveyPalette.primaryText(isDark))
+                    Text(option.subtitle, style = WaveyTypography.body(11.5f), color = WaveyPalette.secondaryText(isDark))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Escuchar muestra", tint = coral, modifier = Modifier.size(18.dp))
+                    if (selected) {
+                        Icon(Icons.Filled.Check, contentDescription = "Seleccionada", tint = teal, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Leer respuestas IA automáticamente",
+                style = WaveyTypography.body(12.5f),
+                color = WaveyPalette.primaryText(isDark),
+            )
+            Switch(
+                checked = friendWaveVM.autoSpeakReplies,
+                onCheckedChange = { friendWaveVM.autoSpeakReplies = it },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(teal)
+                .clickable { onClose() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Listo", style = WaveyTypography.body(13f, FontWeight.Bold), color = Color(0xFF0B131A))
+        }
+        Spacer(modifier = Modifier.height(14.dp))
     }
 }
 
@@ -399,9 +580,38 @@ fun OralAffinityTestModalView(
     onCompleted: (OralAffinityResult) -> Unit,
     onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
     val teal = Color.fromHex(if (isDark) "#5EEAD4" else "#0F766E")
     val coral = Color.fromHex(if (isDark) "#FFB27E" else "#C24E06")
     val result = friendWaveVM.oralResult
+    val step = friendWaveVM.oralStepIndex.coerceIn(0, friendWaveVM.questions.lastIndex)
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            friendWaveVM.startVoiceCapture { spoken ->
+                friendWaveVM.handleSpokenOralAnswer(step, spoken)
+            }
+        } else {
+            friendWaveVM.voiceStatusMessage = "Activa el permiso de micrófono para responder hablando."
+        }
+    }
+
+    fun triggerVoiceForStep() {
+        if (friendWaveVM.isListening) {
+            friendWaveVM.stopVoiceCapture()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            friendWaveVM.startVoiceCapture { spoken ->
+                friendWaveVM.handleSpokenOralAnswer(step, spoken)
+            }
+        } else {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -411,11 +621,27 @@ fun OralAffinityTestModalView(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = coral, modifier = Modifier.size(16.dp))
-            Text("TEST ORAL DE AFINIDAD · VECTOR 12D (GEMINI)", style = WaveyTypography.mono(9.5f), color = coral)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = coral, modifier = Modifier.size(16.dp))
+                Text("TEST ORAL · VECTOR 12D (GEMINI)", style = WaveyTypography.mono(9.5f), color = coral)
+            }
+            Text(
+                text = friendWaveVM.selectedVoice.displayName,
+                style = WaveyTypography.mono(9.5f),
+                color = teal,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(teal.copy(alpha = 0.14f))
+                    .clickable { friendWaveVM.voiceSelectorModalOpen = true }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
 
         if (result != null) {
@@ -475,6 +701,7 @@ fun OralAffinityTestModalView(
                         .clickable {
                             friendWaveVM.oralResult = null
                             friendWaveVM.oralStepIndex = 0
+                            friendWaveVM.lastHostReaction = null
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -493,10 +720,84 @@ fun OralAffinityTestModalView(
                 }
             }
         } else {
-            val step = friendWaveVM.oralStepIndex.coerceIn(0, friendWaveVM.questions.lastIndex)
             val question = friendWaveVM.questions[step]
             Text(question.title, style = WaveyTypography.mono(10.5f), color = teal)
             Text(question.prompt, style = WaveyTypography.serif(21f), color = WaveyPalette.primaryText(isDark))
+
+            // Voice Controls: Listen (Gemini TTS) + Speak Answer (Mic STT -> transcribe_turn)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(WaveyPalette.subtleSurface(isDark))
+                        .border(1.dp, teal.copy(alpha = 0.55f), RoundedCornerShape(percent = 50))
+                        .clickable {
+                            if (friendWaveVM.isSpeaking) friendWaveVM.stopSpeaking()
+                            else friendWaveVM.speakCurrentOralQuestion()
+                        }
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (friendWaveVM.isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = null,
+                        tint = teal,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (friendWaveVM.isSpeaking) "Detener voz" else "Escuchar",
+                        style = WaveyTypography.body(12f, FontWeight.Bold),
+                        color = WaveyPalette.primaryText(isDark),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (friendWaveVM.isListening) Color(0xFFEF4444) else coral)
+                        .clickable { triggerVoiceForStep() }
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (friendWaveVM.isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                        contentDescription = null,
+                        tint = WaveyPalette.ivory,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (friendWaveVM.isListening) "Escuchando..." else "Responder con voz",
+                        style = WaveyTypography.body(12f, FontWeight.Bold),
+                        color = WaveyPalette.ivory,
+                    )
+                }
+            }
+
+            friendWaveVM.voiceStatusMessage?.let { msg ->
+                Text(msg, style = WaveyTypography.body(11.5f), color = coral)
+            }
+
+            friendWaveVM.lastHostReaction?.let { reaction ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(teal.copy(alpha = 0.12f))
+                        .padding(10.dp),
+                ) {
+                    Text("REACCIÓN DEL HOST IA", style = WaveyTypography.mono(9f), color = teal)
+                    Text(reaction, style = WaveyTypography.body(12f), color = WaveyPalette.primaryText(isDark))
+                }
+            }
 
             OutlinedTextField(
                 value = friendWaveVM.oralAnswers[step],
@@ -517,7 +818,10 @@ fun OralAffinityTestModalView(
                             .height(44.dp)
                             .clip(RoundedCornerShape(percent = 50))
                             .background(WaveyPalette.subtleSurface(isDark))
-                            .clickable { friendWaveVM.oralStepIndex = step - 1 },
+                            .clickable {
+                                friendWaveVM.lastHostReaction = null
+                                friendWaveVM.oralStepIndex = step - 1
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("Anterior", style = WaveyTypography.body(12.5f, FontWeight.Bold), color = WaveyPalette.primaryText(isDark))
@@ -531,6 +835,7 @@ fun OralAffinityTestModalView(
                         .background(if (step == friendWaveVM.questions.lastIndex) coral else teal)
                         .clickable(enabled = !friendWaveVM.isSubmittingOral) {
                             if (step < friendWaveVM.questions.lastIndex) {
+                                friendWaveVM.lastHostReaction = null
                                 friendWaveVM.oralStepIndex = step + 1
                             } else {
                                 friendWaveVM.submitOralAffinityTest { _, res -> onCompleted(res) }

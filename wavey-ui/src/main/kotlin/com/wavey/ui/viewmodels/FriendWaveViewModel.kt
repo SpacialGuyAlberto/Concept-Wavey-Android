@@ -12,11 +12,14 @@ import com.wavey.core.models.PersonalityVector
 import com.wavey.core.models.SafetyShieldVerdict
 import com.wavey.core.models.SocialAssistantResult
 import com.wavey.core.models.SupabaseSession
+import com.wavey.core.models.SyncIntentWaveResult
 import com.wavey.core.models.VisibilitySettings
+import com.wavey.core.models.WaveyVoiceOption
 import com.wavey.core.protocols.FriendWaveIntelligenceProviding
 import com.wavey.core.protocols.SupabaseAuthProviding
 import com.wavey.core.services.FriendWaveSupabaseConfig
 import com.wavey.core.services.SafetyProtectionVectorGuard
+import com.wavey.ui.services.AndroidVoiceEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -25,12 +28,24 @@ class FriendWaveViewModel(
     val supabaseConfig: FriendWaveSupabaseConfig,
     private val authService: SupabaseAuthProviding,
     private val intelligenceService: FriendWaveIntelligenceProviding,
+    private val voiceEngine: AndroidVoiceEngine,
     private val scope: CoroutineScope,
 ) {
     var session by mutableStateOf<SupabaseSession?>(authService.currentSession)
     var isAuthLoading by mutableStateOf(false)
     var authError by mutableStateOf<String?>(null)
     var authModalOpen by mutableStateOf(false)
+
+    // Voice & TTS / STT State
+    var selectedVoice by mutableStateOf(WaveyVoiceOption.AOEDE)
+    var selectedLanguage by mutableStateOf("es")
+    var voiceSelectorModalOpen by mutableStateOf(false)
+    var isSpeaking by mutableStateOf(false)
+    var isListening by mutableStateOf(false)
+    var liveTranscript by mutableStateOf("")
+    var voiceStatusMessage by mutableStateOf<String?>(null)
+    var lastHostReaction by mutableStateOf<String?>(null)
+    var autoSpeakReplies by mutableStateOf(true)
 
     // Oral Affinity 12D Interview
     val questions: List<OralAffinityQuestion> = OralAffinityQuestion.defaultFiveQuestions
@@ -40,9 +55,10 @@ class FriendWaveViewModel(
     var isSubmittingOral by mutableStateOf(false)
     var oralResult by mutableStateOf<OralAffinityResult?>(null)
 
-    // Social Assistant (Gespräch KI) & Safety Protection Vector Guard
+    // Social Assistant (Gespräch KI), Sync Intent Wave & Safety Protection Vector Guard
     var isAssistantLoading by mutableStateOf(false)
     var lastAssistantResult by mutableStateOf<SocialAssistantResult?>(null)
+    var lastIntentSync by mutableStateOf<SyncIntentWaveResult?>(null)
     var activeSafetyVerdict by mutableStateOf<SafetyShieldVerdict?>(null)
 
     // Free Map Visibility (up to 5.0 km, no RunPass)
@@ -123,9 +139,115 @@ class FriendWaveViewModel(
         }
     }
 
+    // --- Voice Engine: Gemini TTS (`tts_question`) + Native Android Fallback ---
+
+    fun speak(text: String, voiceOverride: WaveyVoiceOption = selectedVoice) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        scope.launch {
+            isSpeaking = true
+            val ttsRes = intelligenceService.synthesizeSpeech(
+                text = clean,
+                voice = voiceOverride.apiName,
+                language = selectedLanguage,
+            )
+            val audio = ttsRes.audioBase64
+            if (ttsRes.ok && !audio.isNullOrBlank()) {
+                voiceEngine.playBase64Audio(
+                    audioBase64 = audio,
+                    mimeType = ttsRes.mimeType,
+                    onDone = { isSpeaking = false },
+                    onError = {
+                        voiceEngine.speakNative(clean, selectedLanguage) { isSpeaking = false }
+                    },
+                )
+            } else {
+                voiceEngine.speakNative(clean, selectedLanguage) { isSpeaking = false }
+            }
+        }
+    }
+
+    fun stopSpeaking() {
+        voiceEngine.stopSpeaking()
+        isSpeaking = false
+    }
+
+    fun previewVoice(option: WaveyVoiceOption) {
+        selectedVoice = option
+        val sample = when (selectedLanguage) {
+            "de" -> "Hallo, ich bin Wavey mit der Stimme ${option.displayName}. Lass uns echte Treffen im Kiez finden."
+            "en" -> "Hi, I'm Wavey speaking with ${option.displayName}. Let's discover real plans nearby."
+            else -> "Hola, soy Wavey con la voz ${option.displayName}. Vamos a encontrar planes reales cerca de ti."
+        }
+        speak(sample, voiceOverride = option)
+    }
+
+    // --- Live Microphone Speech Recognition (STT) ---
+
+    fun startVoiceCapture(
+        onCompletedTranscript: (String) -> Unit,
+    ) {
+        stopSpeaking()
+        voiceStatusMessage = null
+        liveTranscript = ""
+        isListening = true
+        voiceEngine.startListening(
+            language = selectedLanguage,
+            onPartial = { partial ->
+                liveTranscript = partial
+            },
+            onFinal = { finalText ->
+                isListening = false
+                if (finalText.isNotBlank()) {
+                    liveTranscript = finalText
+                    onCompletedTranscript(finalText)
+                } else {
+                    voiceStatusMessage = "No se detectó voz. Intenta de nuevo."
+                }
+            },
+            onError = { err ->
+                isListening = false
+                voiceStatusMessage = err
+            },
+        )
+    }
+
+    fun stopVoiceCapture() {
+        voiceEngine.stopListening()
+        isListening = false
+    }
+
+    // --- Oral Affinity Test (`transcribe_turn` + 12D Vector) ---
+
     fun updateOralAnswer(index: Int, text: String) {
         if (index !in oralAnswers.indices) return
         oralAnswers = oralAnswers.toMutableList().apply { this[index] = text }
+    }
+
+    fun speakCurrentOralQuestion() {
+        val step = oralStepIndex.coerceIn(0, questions.lastIndex)
+        speak(questions[step].prompt)
+    }
+
+    fun handleSpokenOralAnswer(stepIndex: Int, spokenText: String) {
+        updateOralAnswer(stepIndex, spokenText)
+        val question = questions.getOrNull(stepIndex) ?: return
+        scope.launch {
+            val res = intelligenceService.transcribeTurn(
+                questionText = question.prompt,
+                fallbackTranscript = spokenText,
+                language = selectedLanguage,
+            )
+            if (res.transcript.isNotBlank()) {
+                updateOralAnswer(stepIndex, res.transcript)
+            }
+            if (res.hostReaction.isNotBlank()) {
+                lastHostReaction = res.hostReaction
+                if (autoSpeakReplies) {
+                    speak(res.hostReaction)
+                }
+            }
+        }
     }
 
     fun submitOralAffinityTest(
@@ -140,17 +262,23 @@ class FriendWaveViewModel(
                     transcript = oralAnswers.getOrElse(idx) { "" }.ifBlank { q.placeholder },
                 )
             }
-            val result = intelligenceService.completeOralAffinityTest(turns = turns, language = "es")
+            val result = intelligenceService.completeOralAffinityTest(turns = turns, language = selectedLanguage)
             oralResult = result
             onVectorUpdated(result.toPersonalityVector5D(), result)
+            if (autoSpeakReplies && result.summary.isNotBlank()) {
+                speak("${result.archetype}. ${result.summary}")
+            }
             isSubmittingOral = false
         }
     }
 
-    fun evaluateSafety(rawText: String, language: String = "es"): SafetyShieldVerdict {
+    // --- Social Assistant (Gespräch KI), Sync Intent Wave & Safety Shield ---
+
+    fun evaluateSafety(rawText: String, language: String = selectedLanguage): SafetyShieldVerdict {
         val verdict = SafetyProtectionVectorGuard.evaluate(rawText, language)
         if (verdict.isBlocked) {
             activeSafetyVerdict = verdict
+            if (autoSpeakReplies) speak(verdict.message)
         }
         return verdict
     }
@@ -166,7 +294,7 @@ class FriendWaveViewModel(
             isAssistantLoading = true
             val result = intelligenceService.askSocialAssistant(
                 prompt = prompt,
-                language = "es",
+                language = selectedLanguage,
                 city = city,
             )
             if (result.safetyBlocked) {
@@ -179,11 +307,29 @@ class FriendWaveViewModel(
                     message = result.spokenReply,
                     helplineBadge = if (result.isSelfHarm) "Línea 024 / Emergencias 112" else null,
                 )
+                if (autoSpeakReplies) speak(result.spokenReply)
             } else {
                 lastAssistantResult = result
                 onReply(result)
+                if (autoSpeakReplies && result.spokenReply.isNotBlank()) {
+                    speak(result.spokenReply)
+                }
             }
             isAssistantLoading = false
+        }
+    }
+
+    fun syncIntentWave(rawText: String, activeWaveTags: List<String>, onDone: (String) -> Unit) {
+        val verdict = evaluateSafety(rawText)
+        if (verdict.isBlocked) return
+        scope.launch {
+            val badge = activeWaveTags.firstOrNull() ?: "Vector Activo"
+            val result = intelligenceService.syncIntentWave(
+                rawText = rawText.ifBlank { activeWaveTags.joinToString(", ") },
+                intentBadge = badge,
+            )
+            lastIntentSync = result
+            onDone("MoodVector 12D sincronizado (${result.groupCohesionPct}% cohesión)")
         }
     }
 
@@ -201,5 +347,9 @@ class FriendWaveViewModel(
         scope.launch {
             intelligenceService.syncVisibilitySettings(updated)
         }
+    }
+
+    fun release() {
+        voiceEngine.release()
     }
 }

@@ -3,6 +3,7 @@ package com.wavey.core
 import com.wavey.core.models.MapLayerFilter
 import com.wavey.core.models.OralAffinityResult
 import com.wavey.core.models.PersonalityVector
+import com.wavey.core.models.WaveyVoiceOption
 import com.wavey.core.protocols.SearchImpulseAction
 import com.wavey.core.repositories.InMemoryDataStore
 import com.wavey.core.repositories.SeedPeopleData
@@ -116,5 +117,14 @@ class WaveyCoreTests {
         assertTrue(v5.humor in 0.15..0.98)
         assertTrue(v5.praesenz in 0.15..0.98)
         assertTrue(v5.ruhe in 0.15..0.98)
+    }
+
+    @Test
+    fun waveyVoiceOptionResolvesSupportedGeminiVoices() {
+        assertEquals(WaveyVoiceOption.AOEDE, WaveyVoiceOption.fromApiName("aoede"))
+        assertEquals(WaveyVoiceOption.PUCK, WaveyVoiceOption.fromApiName("Puck"))
+        assertEquals(WaveyVoiceOption.LEDA, WaveyVoiceOption.fromApiName("Leda"))
+        assertEquals(WaveyVoiceOption.KORE, WaveyVoiceOption.fromApiName("Kore"))
+        assertEquals(WaveyVoiceOption.AOEDE, WaveyVoiceOption.fromApiName("unknown"))
     }
 }
