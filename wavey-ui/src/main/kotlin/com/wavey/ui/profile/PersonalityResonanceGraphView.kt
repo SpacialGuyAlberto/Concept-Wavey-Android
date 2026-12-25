@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -29,16 +26,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wavey.core.data.SeedPeopleData
 import com.wavey.core.discovery.PersonalityAxis
 import com.wavey.core.discovery.PersonalityVector
-import com.wavey.core.shared.FlatStampKind
-import com.wavey.ui.designsystem.ProfileAvatarView
-import com.wavey.ui.designsystem.WaveyFlatStampView
-import com.wavey.ui.navigation.AppRouterViewModel
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
@@ -46,94 +37,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-
-@Composable
-fun ProfilePassView(
-    router: AppRouterViewModel,
-    profileVM: ProfileHubViewModel,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = router.isDark
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(WaveyPalette.cardSurface(isDark))
-                .border(1.5.dp, WaveyPalette.border(isDark), RoundedCornerShape(24.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-                ProfileAvatarView(
-                    name = profileVM.profile.name,
-                    photoURL = profileVM.profile.photoURL,
-                    paletteHexes = profileVM.profile.paletteHexes,
-                    size = 64.dp,
-                    teardropFrame = true,
-                    isDark = isDark,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(profileVM.profile.memberCode, style = WaveyTypography.mono(9.5f), color = WaveyPalette.ochre)
-                    Text("${profileVM.profile.name}, ${profileVM.profile.age}", style = WaveyTypography.serif(28f), color = WaveyPalette.primaryText(isDark))
-                    Text(profileVM.profile.role, style = WaveyTypography.body(12f), color = WaveyPalette.secondaryText(isDark))
-                }
-            }
-
-            Text(profileVM.profile.bio, style = WaveyTypography.body(12.5f), color = WaveyPalette.primaryText(isDark))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isDark) Color.fromHex("#152218") else Color.fromHex("#EBF4E8"))
-                    .border(1.5.dp, WaveyPalette.sage.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                WaveyFlatStampView(kind = FlatStampKind.VERIFIED_SHIELD, size = 32.dp)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("DEIN ECHTHEITS-SIEGEL", style = WaveyTypography.mono(9.5f), color = WaveyPalette.sage)
-                    Text(
-                        text = "${profileVM.profile.verifiedCount} Personen haben deine Identität bestätigt",
-                        style = WaveyTypography.body(12f, FontWeight.Bold),
-                        color = WaveyPalette.primaryText(isDark),
-                    )
-                }
-                Text(
-                    text = "✓ ${profileVM.profile.verifiedCount}",
-                    style = WaveyTypography.mono(10f),
-                    color = WaveyPalette.ivory,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(WaveyPalette.sage)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        PersonalityResonanceGraphView(
-            vector = profileVM.vector,
-            baseline = SeedPeopleData.luisVector,
-            summary = profileVM.portraitSummary,
-            isDark = isDark,
-            onStepAxis = { axis ->
-                val current = profileVM.vector[axis]
-                val next = if (current >= 0.90) 0.36 else minOf(0.96, current + 0.16)
-                profileVM.updateAxis(axis, next)
-            },
-            onReset = { profileVM.resetVector() },
-        )
-    }
-}
 
 @Composable
 fun PersonalityResonanceGraphView(

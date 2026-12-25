@@ -31,6 +31,23 @@ class ProfileHubViewModel(
     var hatchedCapsules by mutableIntStateOf(2)
     var visibilityBoostMin by mutableIntStateOf(60)
 
+    // Public profile inline editing state
+    var isEditingPublicProfile by mutableStateOf(false)
+    var draftName by mutableStateOf(SeedPeopleData.luisProfile.name)
+    var draftAge by mutableStateOf(SeedPeopleData.luisProfile.age.toString())
+    var draftRole by mutableStateOf(SeedPeopleData.luisProfile.role)
+    var draftBio by mutableStateOf(SeedPeopleData.luisProfile.bio)
+
+    // Profile settings state
+    val supportedLanguages: List<String> = listOf("Deutsch", "Español", "English")
+    var selectedLanguage by mutableStateOf("Deutsch")
+
+    private val avatarPresets: List<String> = listOf(
+        "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=85",
+        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=85",
+        "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=85",
+    )
+
     suspend fun load() {
         runCatching {
             coroutineScope {
@@ -46,10 +63,64 @@ class ProfileHubViewModel(
             vector = SeedPeopleData.luisVector
             medals = SeedPeopleData.kiezMedals
         }
+        syncDraftFromProfile()
     }
 
     val portraitSummary: String
         get() = resonanceCalculator.synthesizePortrait(vector, customNote = "")
+
+    fun startEditingPublicProfile() {
+        syncDraftFromProfile()
+        isEditingPublicProfile = true
+    }
+
+    fun cancelEditingPublicProfile() {
+        syncDraftFromProfile()
+        isEditingPublicProfile = false
+    }
+
+    fun savePublicProfile(): Boolean {
+        val trimmedName = draftName.trim().ifEmpty { profile.name }
+        val parsedAge = draftAge.trim().toIntOrNull()?.coerceIn(18, 99) ?: profile.age
+        val trimmedRole = draftRole.trim().ifEmpty { profile.role }
+        val trimmedBio = draftBio.trim().ifEmpty { profile.bio }
+
+        profile = profile.copy(
+            name = trimmedName,
+            age = parsedAge,
+            role = trimmedRole,
+            bio = trimmedBio,
+        )
+        syncDraftFromProfile()
+        isEditingPublicProfile = false
+        return true
+    }
+
+    fun selectLanguage(language: String) {
+        if (language in supportedLanguages) {
+            selectedLanguage = language
+        }
+    }
+
+    fun updateProfilePhoto(photoURL: String) {
+        val trimmed = photoURL.trim()
+        if (trimmed.isNotEmpty()) {
+            profile = profile.copy(photoURL = trimmed)
+        }
+    }
+
+    fun cycleProfilePhoto() {
+        val currentIdx = avatarPresets.indexOf(profile.photoURL)
+        val nextUrl = avatarPresets[(currentIdx + 1) % avatarPresets.size]
+        profile = profile.copy(photoURL = nextUrl)
+    }
+
+    private fun syncDraftFromProfile() {
+        draftName = profile.name
+        draftAge = profile.age.toString()
+        draftRole = profile.role
+        draftBio = profile.bio
+    }
 
     fun updateAxis(axis: PersonalityAxis, value: Double) {
         applyVector(vector.withAxis(axis, value))

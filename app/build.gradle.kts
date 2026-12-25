@@ -19,6 +19,10 @@ val supabasePublishableKey = (localProps.getProperty("SUPABASE_PUBLISHABLE_KEY")
     ?: localProps.getProperty("SUPABASE_ANON_KEY")
     ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")
     ?: "sb_publishable_hwiztYy0zefb4qLmaR8XDg_Ew3PcOZK").trim()
+val mapsApiKey = (localProps.getProperty("MAPS_API_KEY")
+    ?: localProps.getProperty("GOOGLE_MAPS_API_KEY")
+    ?: System.getenv("GOOGLE_MAPS_API_KEY")
+    ?: "").trim()
 
 android {
     namespace = "com.wavey.app"
@@ -33,6 +37,7 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
     }
 
     buildTypes {

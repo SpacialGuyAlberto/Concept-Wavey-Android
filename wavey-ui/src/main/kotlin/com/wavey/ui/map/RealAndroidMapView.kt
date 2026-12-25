@@ -1,19 +1,12 @@
 package com.wavey.ui.map
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,13 +23,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.Circle
+import com.google.maps.android.compose.ComposeMapColorScheme
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapType
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.MarkerComposable
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberMarkerState
 import com.wavey.core.data.SeedEventsData
 import com.wavey.core.discovery.Person
 import com.wavey.core.map.CalendarEvent
@@ -48,12 +44,15 @@ import com.wavey.ui.designsystem.WaveyFlatStampView
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
-import kotlin.math.roundToInt
+import kotlin.math.ln
+
+private val DuLatLng = LatLng(53.5536, 9.9852)
+private val InitialHamburgLatLng = LatLng(53.5498, 9.9850)
 
 /**
- * Interactive 3D-tilted Hamburg Kiez Map (Sternschanze, Hamburg-Mitte, St. Georg, Binnenalster & Fleet)
- * with smooth camera fly-to animations, pan/zoom gestures, DU resonance zone, nearby people pins,
- * ghost day pins, and active day 2D flat stamp pins — zero external API key required.
+ * Real Android Google Map (Maps Compose) centered on Hamburg Kiez with 3D building tilt,
+ * dark/light theme synchronization, DU resonance zone, nearby people pins, ghost day pins,
+ * and active day flat stamp pins — matching RealIOSMapView.swift 1:1.
  */
 @Composable
 fun RealAndroidMapView(
@@ -75,174 +74,106 @@ fun RealAndroidMapView(
         }
     }
 
-    var panOffsetX by remember { mutableFloatStateOf(0f) }
-    var panOffsetY by remember { mutableFloatStateOf(0f) }
-    var zoomScale by remember { mutableFloatStateOf(1f) }
-
-    LaunchedEffect(mapVM.cameraTrigger) {
-        val targetPt = SeedEventsData.mapPoint(mapVM.cameraGeoCenter)
-        val desiredZoom = (5600.0 / mapVM.cameraDistance.coerceIn(1400.0, 6200.0)).toFloat().coerceIn(0.95f, 2.2f)
-        zoomScale = desiredZoom
-        panOffsetX = ((50.0 - targetPt.x) * 4.2 * desiredZoom).toFloat()
-        panOffsetY = ((48.0 - targetPt.y) * 4.2 * desiredZoom).toFloat()
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.Builder()
+            .target(InitialHamburgLatLng)
+            .zoom(distanceToZoom(5600.0))
+            .bearing(350f)
+            .tilt(52f)
+            .build()
     }
 
-    val animZoom by animateFloatAsState(zoomScale, tween(480), label = "mapZoom")
-    val animPanX by animateFloatAsState(panOffsetX, tween(480), label = "mapPanX")
-    val animPanY by animateFloatAsState(panOffsetY, tween(480), label = "mapPanY")
-    val tiltX by animateFloatAsState(if (mapVM.is3DTilted) 26f else 0f, tween(480), label = "mapTilt")
-
-    val bgLand = Color.fromHex(if (isDark) "#111A1D" else "#EAE3D7")
-    val parkColor = Color.fromHex(if (isDark) "#172721" else "#D5E2CE")
-    val waterColor = Color.fromHex(if (isDark) "#132933" else "#B8D6DE")
-    val roadMajor = Color.fromHex(if (isDark) "#26363B" else "#F7F3EC")
-    val roadMinor = Color.fromHex(if (isDark) "#1B282C" else "#DFD6C8")
-    val blockColor = Color.fromHex(if (isDark) "#162125" else "#E2D9CB")
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(bgLand)
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    zoomScale = (zoomScale * zoom).coerceIn(0.85f, 2.6f)
-                    panOffsetX = (panOffsetX + pan.x).coerceIn(-420f, 420f)
-                    panOffsetY = (panOffsetY + pan.y).coerceIn(-420f, 420f)
-                }
-            },
-    ) {
-        val widthPx = constraints.maxWidth.toFloat()
-        val heightPx = constraints.maxHeight.toFloat()
-
-        // Base Map Layer (3D perspective tilted)
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = animZoom
-                    scaleY = animZoom
-                    translationX = animPanX
-                    translationY = animPanY
-                    rotationX = tiltX
-                    cameraDistance = 14f * density
-                },
-        ) {
-            fun pt(xPct: Float, yPct: Float): Offset = Offset(size.width * xPct / 100f, size.height * yPct / 100f)
-
-            // City blocks subtle grid
-            for (i in 1..12) {
-                val x = size.width * i / 13f
-                drawLine(roadMinor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.6f)
-            }
-            for (j in 1..16) {
-                val y = size.height * j / 17f
-                drawLine(roadMinor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.6f)
-            }
-
-            // Schanzenpark & Planten un Blomen
-            val park1 = Path().apply {
-                moveTo(pt(24f, 26f).x, pt(24f, 26f).y)
-                lineTo(pt(39f, 28f).x, pt(39f, 28f).y)
-                lineTo(pt(42f, 42f).x, pt(42f, 42f).y)
-                lineTo(pt(28f, 40f).x, pt(28f, 40f).y)
-                close()
-            }
-            drawPath(park1, parkColor)
-
-            // Binnenalster & Außenalster
-            val alster = Path().apply {
-                moveTo(pt(48f, 18f).x, pt(48f, 18f).y)
-                lineTo(pt(66f, 20f).x, pt(66f, 20f).y)
-                lineTo(pt(64f, 41f).x, pt(64f, 41f).y)
-                lineTo(pt(50f, 43f).x, pt(50f, 43f).y)
-                lineTo(pt(46f, 32f).x, pt(46f, 32f).y)
-                close()
-            }
-            drawPath(alster, waterColor)
-
-            // Fleet / Elbe Canal
-            val fleet = Path().apply {
-                moveTo(pt(53f, 43f).x, pt(53f, 43f).y)
-                quadraticTo(pt(49f, 58f).x, pt(49f, 58f).y, pt(44f, 76f).x, pt(44f, 76f).y)
-                lineTo(pt(50f, 78f).x, pt(50f, 78f).y)
-                quadraticTo(pt(55f, 60f).x, pt(55f, 60f).y, pt(58f, 43f).x, pt(58f, 43f).y)
-                close()
-            }
-            drawPath(fleet, waterColor)
-
-            // Architectural urban blocks
-            listOf(
-                Triple(18f, 46f, 12f),
-                Triple(34f, 50f, 10f),
-                Triple(68f, 46f, 14f),
-                Triple(60f, 58f, 11f),
-            ).forEach { (bx, by, bs) ->
-                drawRoundRect(
-                    color = blockColor,
-                    topLeft = pt(bx, by),
-                    size = androidx.compose.ui.geometry.Size(size.width * bs / 100f, size.height * 0.05f),
-                )
-            }
-
-            // Major Hamburg Arteries (Schulterblatt, Jungfernstieg, Lange Reihe)
-            drawLine(roadMajor, pt(12f, 45f), pt(88f, 48f), strokeWidth = 7f, cap = StrokeCap.Round)
-            drawLine(roadMajor, pt(22f, 20f), pt(58f, 82f), strokeWidth = 6f, cap = StrokeCap.Round)
-            drawLine(roadMajor, pt(74f, 22f), pt(68f, 76f), strokeWidth = 6f, cap = StrokeCap.Round)
-
-            // Kiez-Puls Resonance Zone around DU (day 0)
-            if (mapVM.selectedDayOffset == 0) {
-                val duPt = pt(50f, 48f)
-                val radius = size.minDimension * 0.22f
-                drawCircle(WaveyPalette.petrol.copy(alpha = if (isDark) 0.13f else 0.10f), radius, duPt)
-                drawCircle(WaveyPalette.petrol.copy(alpha = 0.42f), radius, duPt, style = Stroke(width = 2.6f))
-            }
+    LaunchedEffect(mapVM.cameraTrigger, mapVM.is3DTilted) {
+        val scale = mapVM.cameraDistance / 5600.0
+        val latOffset = (if (mapVM.is3DTilted) -0.0045 else -0.0032) * scale
+        val target = LatLng(
+            mapVM.cameraGeoCenter.latitude + latOffset,
+            mapVM.cameraGeoCenter.longitude,
+        )
+        val distance = if (mapVM.is3DTilted) mapVM.cameraDistance else mapVM.cameraDistance * 1.15
+        val nextCamera = CameraPosition.Builder()
+            .target(target)
+            .zoom(distanceToZoom(distance))
+            .bearing(if (mapVM.is3DTilted) 350f else 0f)
+            .tilt(if (mapVM.is3DTilted) 52f else 0f)
+            .build()
+        runCatching {
+            cameraPositionState.animate(
+                update = CameraUpdateFactory.newCameraPosition(nextCamera),
+                durationMs = 550,
+            )
         }
+    }
 
-        // Helper to project 0..100 coordinates into current panned/zoomed viewport
-        fun projectOffset(xPct: Double, yPct: Double, pinHalfW: Int = 60, pinH: Int = 70): IntOffset {
-            val baseX = (xPct / 100.0) * widthPx
-            val baseY = (yPct / 100.0) * heightPx
-            val cx = widthPx / 2.0
-            val cy = heightPx / 2.0
-            val sx = cx + (baseX - cx) * animZoom + animPanX
-            val sy = cy + (baseY - cy) * animZoom + animPanY
-            return IntOffset(sx.roundToInt() - pinHalfW, sy.roundToInt() - pinH)
+    val mapProperties = remember {
+        MapProperties(
+            mapType = MapType.NORMAL,
+            isBuildingEnabled = true,
+            isTrafficEnabled = false,
+            isIndoorEnabled = false,
+        )
+    }
+
+    val mapUiSettings = remember {
+        MapUiSettings(
+            compassEnabled = false,
+            indoorLevelPickerEnabled = false,
+            mapToolbarEnabled = false,
+            myLocationButtonEnabled = false,
+            rotationGesturesEnabled = true,
+            scrollGesturesEnabled = true,
+            tiltGesturesEnabled = true,
+            zoomControlsEnabled = false,
+            zoomGesturesEnabled = true,
+        )
+    }
+
+    GoogleMap(
+        modifier = modifier.fillMaxSize(),
+        cameraPositionState = cameraPositionState,
+        properties = mapProperties,
+        uiSettings = mapUiSettings,
+        mapColorScheme = if (isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
+    ) {
+        // Kiez-Puls Resonance Zone around DU (day 0)
+        if (mapVM.selectedDayOffset == 0) {
+            Circle(
+                center = DuLatLng,
+                radius = 820.0,
+                fillColor = WaveyPalette.petrol.copy(alpha = if (isDark) 0.14f else 0.10f),
+                strokeColor = WaveyPalette.petrol.copy(alpha = 0.42f),
+                strokeWidth = 3.2f,
+            )
         }
 
         // DU (Current User) Marker
-        Box(
-            modifier = Modifier
-                .offset { projectOffset(50.0, 48.0, pinHalfW = 46, pinH = 46) }
-                .size(46.dp)
-                .clickable(onClick = onTapDu),
-            contentAlignment = Alignment.Center,
+        MarkerComposable(
+            keys = arrayOf<Any>("du", isDark),
+            state = rememberMarkerState(position = DuLatLng),
+            anchor = Offset(0.5f, 0.5f),
+            zIndex = 3f,
+            onClick = {
+                onTapDu()
+                true
+            },
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(WaveyPalette.petrol.copy(alpha = 0.28f)),
-            )
-            Box(
-                modifier = Modifier
-                    .size(29.dp)
-                    .shadow(5.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(WaveyPalette.petrol)
-                    .border(2.dp, WaveyPalette.ivory, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("DU", style = WaveyTypography.mono(9.5f), color = WaveyPalette.ivory)
-            }
+            DuUserMarkerView()
         }
 
         // Nearby Community People Pins
         displayedPeople.forEach { person ->
+            val pGeo = SeedEventsData.geoCoordinate(person.mapCoords)
+            val pLatLng = LatLng(pGeo.latitude, pGeo.longitude)
             val isFocused = focusedPerson?.id == person.id
-            Box(
-                modifier = Modifier
-                    .offset { projectOffset(person.mapCoords.x, person.mapCoords.y, pinHalfW = 90, pinH = 120) }
-                    .clickable { onTapPerson(person) },
+            MarkerComposable(
+                keys = arrayOf<Any>("person", person.id, isFocused, isDark),
+                state = rememberMarkerState(key = person.id, position = pLatLng),
+                anchor = Offset(0.5f, 1.0f),
+                zIndex = if (isFocused) 4f else 2f,
+                onClick = {
+                    onTapPerson(person)
+                    true
+                },
             ) {
                 NearbyPersonPinView(person = person, isFocused = isFocused, isDark = isDark)
             }
@@ -251,44 +182,97 @@ fun RealAndroidMapView(
         // Ghost Day Event Pins
         mapVM.ghostDayEvents.forEach { ev ->
             val place = mapVM.placeById(ev.placeId)
-            Box(
-                modifier = Modifier
-                    .offset { projectOffset(place.coords.x, place.coords.y, pinHalfW = 55, pinH = 95) }
-                    .clickable { onSelectGhostEvent(ev, place) },
+            val coord = LatLng(place.geo.latitude, place.geo.longitude)
+            MarkerComposable(
+                keys = arrayOf<Any>("ghost", ev.id, ev.dayOffset, isDark),
+                state = rememberMarkerState(key = "ghost-${ev.id}", position = coord),
+                anchor = Offset(0.5f, 1.0f),
+                zIndex = 1f,
+                onClick = {
+                    onSelectGhostEvent(ev, place)
+                    true
+                },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    WaveyFlatStampView(
-                        kind = ev.stampKind,
-                        size = 28.dp,
-                        modifier = Modifier
-                            .alpha(0.88f)
-                            .border(1.dp, WaveyPalette.ivory.copy(alpha = 0.55f), CircleShape),
-                    )
-                    Text(
-                        text = mapVM.ghostDateBadge(ev.dayOffset),
-                        style = WaveyTypography.mono(8.5f),
-                        color = if (isDark) WaveyPalette.ivory.copy(alpha = 0.88f) else Color.fromHex("#221B18"),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(if (isDark) Color.fromHex("#121A1D").copy(alpha = 0.78f) else Color.fromHex("#FAF6F0").copy(alpha = 0.85f))
-                            .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                    )
-                    Box(modifier = Modifier.width(1.5.dp).height(8.dp).background(WaveyPalette.ivory.copy(alpha = 0.45f)))
-                }
+                GhostEventPinView(
+                    event = ev,
+                    dateBadge = mapVM.ghostDateBadge(ev.dayOffset),
+                    isDark = isDark,
+                )
             }
         }
 
         // Active Day Event Pins
         mapVM.eventsOnSelectedDay.forEach { ev ->
             val place = mapVM.placeById(ev.placeId)
+            val coord = LatLng(place.geo.latitude, place.geo.longitude)
             val isSelected = ev.id == mapVM.selectedEventId
-            Box(
-                modifier = Modifier
-                    .offset { projectOffset(place.coords.x, place.coords.y, pinHalfW = 90, pinH = 135) }
-                    .clickable { onSelectEvent(ev, place) },
+            MarkerComposable(
+                keys = arrayOf<Any>("event", ev.id, isSelected, isDark),
+                state = rememberMarkerState(key = "event-${ev.id}", position = coord),
+                anchor = Offset(0.5f, 1.0f),
+                zIndex = if (isSelected) 5f else 2.5f,
+                onClick = {
+                    onSelectEvent(ev, place)
+                    true
+                },
             ) {
                 ActiveEventPinView(event = ev, place = place, isSelected = isSelected, isDark = isDark)
             }
         }
     }
+}
+
+@Composable
+private fun DuUserMarkerView() {
+    Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(WaveyPalette.petrol.copy(alpha = 0.28f)),
+        )
+        Box(
+            modifier = Modifier
+                .size(29.dp)
+                .shadow(5.dp, CircleShape)
+                .clip(CircleShape)
+                .background(WaveyPalette.petrol)
+                .border(2.dp, WaveyPalette.ivory, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("DU", style = WaveyTypography.mono(9.5f), color = WaveyPalette.ivory)
+        }
+    }
+}
+
+@Composable
+private fun GhostEventPinView(
+    event: CalendarEvent,
+    dateBadge: String,
+    isDark: Boolean,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        WaveyFlatStampView(
+            kind = event.stampKind,
+            size = 28.dp,
+            modifier = Modifier
+                .alpha(0.88f)
+                .border(1.dp, WaveyPalette.ivory.copy(alpha = 0.55f), CircleShape),
+        )
+        Text(
+            text = dateBadge,
+            style = WaveyTypography.mono(8.5f),
+            color = if (isDark) WaveyPalette.ivory.copy(alpha = 0.88f) else Color.fromHex("#221B18"),
+            modifier = Modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (isDark) Color.fromHex("#121A1D").copy(alpha = 0.78f) else Color.fromHex("#FAF6F0").copy(alpha = 0.85f))
+                .padding(horizontal = 5.dp, vertical = 1.5.dp),
+        )
+        Box(modifier = Modifier.width(1.5.dp).height(8.dp).background(WaveyPalette.ivory.copy(alpha = 0.45f)))
+    }
+}
+
+private fun distanceToZoom(distanceMeters: Double): Float {
+    val clamped = distanceMeters.coerceIn(400.0, 20_000.0)
+    return (16.2 - ln(clamped / 800.0) / ln(2.0)).toFloat().coerceIn(11.5f, 18.5f)
 }

@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 enum class AppRoute(val rawValue: String, val title: String) {
     HOME("home", "Wavey"),
     HUB("hub", "Dein Wellen-Puls"),
-    PROFILE("profile", "Mein Profil & Pass"),
+    PROFILE("profile", "Mein Profil"),
     TREFFEN("treffen", "Zugesagte Treffen"),
     MAP("map", "3D-Kiezkarte"),
     CALENDAR("calendar", "Smart Calendar"),
