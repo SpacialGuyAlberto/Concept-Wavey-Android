@@ -17,7 +17,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import com.wavey.core.models.Person
+import com.wavey.core.discovery.Person
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex

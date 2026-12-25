@@ -8,8 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import com.wavey.core.di.DatabaseBackendMode
 import com.wavey.core.di.WaveyAppContainer
-import com.wavey.ui.viewmodels.AppRoute
-import com.wavey.ui.views.WaveyRootView
+import com.wavey.ui.auth.WaveyAuthView
+import com.wavey.ui.navigation.AppRoute
+import com.wavey.ui.navigation.WaveyRootView
 
 class MainActivity : ComponentActivity() {
     // Dependency Injection root connected to Friend-Wave Supabase backend:
@@ -27,12 +28,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val initialRoute = AppRoute.fromRaw(intent?.getStringExtra("route")) ?: AppRoute.HOME
+        // Preview entry for the account flow: `adb shell am start -n com.wavey.app/.MainActivity --es screen auth`
+        val showAuth = intent?.getStringExtra("screen") == "auth"
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                WaveyRootView(
-                    container = container,
-                    initialRoute = initialRoute,
-                )
+                if (showAuth) {
+                    WaveyAuthView()
+                } else {
+                    WaveyRootView(
+                        container = container,
+                        initialRoute = initialRoute,
+                    )
+                }
             }
         }
     }

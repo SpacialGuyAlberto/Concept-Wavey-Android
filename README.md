@@ -6,9 +6,12 @@ Equivalente nativo en **Kotlin 2 + Jetpack Compose (Material 3)** del proyecto `
 
 ## Arquitectura (SOLID)
 
-- **Single Responsibility (SRP)**: Separación estricta entre `models`, `protocols`, `services`, `repositories`, `di`, `theme`, `designsystem`, `viewmodels` y `views`.
+- **Feature-first**: el código se organiza por funcionalidad, no por tipo (sin carpetas `views/`, `viewmodels/`, `models/`…):
+  - `wavey-core/.../core/<feature>/` → `auth`, `discovery`, `map`, `meetings`, `profile`, `search`, `friendwave` (modelos, contratos y servicios de cada feature). Infra compartida: `shared` (stamps), `data` (PostgREST, repositorios en memoria/Postgres, seeds) y `di`.
+  - `wavey-ui/.../ui/<feature>/` → `auth`, `home`, `hub`, `navigation`, `discovery`, `map`, `calendar`, `meetings`, `profile`, `assistant` (pantallas + ViewModel de cada feature). Global solo lo reutilizable: `theme` y `designsystem`.
+- **Single Responsibility (SRP)**: cada archivo nuevo ≤ 300 líneas; composables grandes se dividen en archivos/privados más pequeños.
 - **Open/Closed & Liskov Substitution (OCP / LSP)**: Todos los repositorios implementan interfaces `suspend` (`PersonRepository`, `PlaceRepository`, `EventRepository`, `MeetingRepository`, `ProfileRepository`). Puedes alternar entre `DatabaseBackendMode.InMemory`, `DatabaseBackendMode.LocalPostgres(...)` y `DatabaseBackendMode.Supabase(...)` sin modificar ningún ViewModel ni ninguna vista.
-- **Interface Segregation (ISP)**: Contratos granulares por agregado en `wavey-core/src/main/kotlin/com/wavey/core/protocols/Contracts.kt`.
+- **Interface Segregation (ISP)**: Contratos granulares por agregado dentro de cada feature (p. ej. `core/discovery/DiscoveryContracts.kt`, `core/map/MapContracts.kt`).
 - **Dependency Inversion (DIP)**: `WaveyAppContainer` inyecta las dependencias en `WaveyRootView`.
 
 ## Base de datos (PostgreSQL -> Supabase)
@@ -56,4 +59,9 @@ Abre la carpeta `Concept-Wavey-Android` en **Android Studio** y ejecuta la confi
 ```bash
 ./gradlew :wavey-core:test
 ./gradlew :app:assembleDebug
+```
+
+### Vista previa del flujo de cuenta (Auth)
+```bash
+adb shell am start -n com.wavey.app/.MainActivity --es screen auth
 ```

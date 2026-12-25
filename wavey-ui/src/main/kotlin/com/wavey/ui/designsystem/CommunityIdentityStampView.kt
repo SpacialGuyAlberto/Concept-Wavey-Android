@@ -27,9 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.wavey.core.models.FlatStampKind
-import com.wavey.core.models.IdentityVerification
-import com.wavey.core.models.Person
+import com.wavey.core.discovery.IdentityVerification
+import com.wavey.core.discovery.Person
+import com.wavey.core.shared.FlatStampKind
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex

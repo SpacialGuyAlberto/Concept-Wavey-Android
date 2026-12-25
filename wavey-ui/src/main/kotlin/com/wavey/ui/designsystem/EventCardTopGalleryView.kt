@@ -46,8 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import com.wavey.core.models.FlatStampKind
-import com.wavey.core.repositories.SeedEventsData
+import com.wavey.core.data.SeedEventsData
+import com.wavey.core.shared.FlatStampKind
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
@@ -291,25 +291,5 @@ fun EventCardTopGalleryView(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FallbackArt(stampKind: FlatStampKind) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.fromHex("#1D3035"),
-                        Color.fromHex(stampKind.diskHex).copy(alpha = 0.55f),
-                        Color.fromHex("#26201D"),
-                    ),
-                ),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        WaveyFlatStampView(kind = stampKind, size = 46.dp, modifier = Modifier.alpha(0.92f))
     }
 }

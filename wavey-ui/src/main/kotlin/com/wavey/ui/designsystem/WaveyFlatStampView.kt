@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.wavey.core.models.FlatStampKind
+import com.wavey.core.shared.FlatStampKind
 import com.wavey.ui.theme.WaveyPalette
 
 @Composable

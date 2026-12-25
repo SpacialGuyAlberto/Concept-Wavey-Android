@@ -1,0 +1,225 @@
+package com.wavey.core.data
+
+import com.wavey.core.discovery.IdentityVerification
+import com.wavey.core.discovery.MapPoint
+import com.wavey.core.discovery.Person
+import com.wavey.core.discovery.PersonRepository
+import com.wavey.core.discovery.PersonalityVector
+import com.wavey.core.map.CalendarEvent
+import com.wavey.core.map.EventRepository
+import com.wavey.core.map.GeoCoordinate
+import com.wavey.core.map.MapLayerFilter
+import com.wavey.core.map.MapPlace
+import com.wavey.core.map.PlaceRepository
+import com.wavey.core.meetings.AcceptedMeeting
+import com.wavey.core.meetings.MeetingKind
+import com.wavey.core.meetings.MeetingRepository
+import com.wavey.core.profile.KiezMedal
+import com.wavey.core.profile.ProfileRepository
+import com.wavey.core.profile.UserProfile
+import com.wavey.core.shared.FlatStampKind
+import java.util.Locale
+import kotlinx.serialization.builtins.ListSerializer
+
+// PostgreSQL / PostgREST Repository Implementations
+// Talks directly to local Postgres via PostgREST (Database/docker-compose.yml)
+// and works identically against Supabase when configured with PostgresEndpointConfig.supabase(...).
+class PostgresWaveyRepository(
+    private val client: PostgRESTTransport,
+    private val fallback: InMemoryDataStore = InMemoryDataStore(),
+) : PersonRepository, PlaceRepository, EventRepository, MeetingRepository, ProfileRepository {
+
+    override suspend fun fetchPeople(): List<Person> = runCatching {
+        val rows = client.get(
+            path = "wavey_profiles",
+            query = listOf("id" to "neq.luis", "order" to "distance_meters.asc"),
+            deserializer = ListSerializer(ProfileRow.serializer()),
+        )
+        rows.map { row ->
+            val distLabel = if (row.distanceMeters >= 1000) {
+                String.format(Locale.GERMANY, "%.1f km", row.distanceMeters / 1000.0)
+            } else {
+                "${row.distanceMeters} m"
+            }
+            Person(
+                id = row.id, name = row.name, age = row.age, area = row.area,
+                spot = row.spot, kiezSpot = row.kiezSpot, tapeNo = row.tapeNo.orEmpty(),
+                sectorCode = row.sectorCode ?: "PLAN Q-A1", tags = row.tags,
+                isLiveNow = row.isLiveNow, baseResonance = row.baseResonance,
+                moodLabel = row.moodLabel, moodAffinityNote = row.moodAffinityNote,
+                photoURL = row.photoUrl, distanceMeters = row.distanceMeters,
+                distanceLabel = distLabel, activeStatus = row.activeStatus,
+                mapCoords = MapPoint(row.mapX, row.mapY),
+                paletteHexes = row.paletteColors, avatarStyle = row.avatarStyle,
+                theyWantMeetAgain = row.theyWantMeetAgain,
+            )
+        }
+    }.getOrElse { fallback.fetchPeople() }
+
+    override suspend fun fetchIdentityVerifications(): Map<String, IdentityVerification> = runCatching {
+        val rows = client.get(
+            path = "identity_verifications",
+            deserializer = ListSerializer(VerificationRow.serializer()),
+        )
+        rows.associate { row ->
+            row.profileId to IdentityVerification(
+                profileId = row.profileId,
+                count = row.totalCount,
+                inPersonCount = row.inPersonCount,
+                videoCount = row.videoCount,
+                verifierIds = row.verifierIds,
+                lastVerifiedLabel = row.lastVerifiedLabel,
+            )
+        }
+    }.getOrElse { fallback.fetchIdentityVerifications() }
+
+    override suspend fun incrementVideoVerification(profileIds: List<String>): Map<String, IdentityVerification> =
+        fallback.incrementVideoVerification(profileIds)
+
+    override suspend fun fetchPersonalityVectors(): Map<String, PersonalityVector> = runCatching {
+        val rows = client.get(
+            path = "personality_vectors",
+            deserializer = ListSerializer(VectorRow.serializer()),
+        )
+        rows.associate { row ->
+            row.profileId to PersonalityVector(
+                tiefe = row.tiefe,
+                energie = row.energie,
+                humor = row.humor,
+                praesenz = row.praesenz,
+                ruhe = row.ruhe,
+            )
+        }
+    }.getOrElse { fallback.fetchPersonalityVectors() }
+
+    override suspend fun savePersonalityVector(vector: PersonalityVector, profileId: String) {
+        val row = VectorRow(profileId, vector.tiefe, vector.energie, vector.humor, vector.praesenz, vector.ruhe)
+        runCatching {
+            client.patch(
+                path = "personality_vectors",
+                query = listOf("profile_id" to "eq.$profileId"),
+                body = row,
+                serializer = VectorRow.serializer(),
+            )
+        }
+        fallback.savePersonalityVector(vector, profileId)
+    }
+
+    override suspend fun fetchPlaces(): List<MapPlace> = runCatching {
+        val rows = client.get(
+            path = "map_places",
+            deserializer = ListSerializer(PlaceRow.serializer()),
+        )
+        rows.map { row ->
+            val pt = MapPoint(row.mapX, row.mapY)
+            val geo = if (row.latitude != null && row.longitude != null) {
+                GeoCoordinate(row.latitude, row.longitude)
+            } else {
+                SeedEventsData.geoCoordinate(pt)
+            }
+            MapPlace(
+                id = row.id, name = row.name, area = row.area, typeLabel = row.typeLabel,
+                distanceLabel = row.distanceLabel, coords = pt, geo = geo,
+                stampKind = FlatStampKind.fromRaw(row.stampKind),
+            )
+        }
+    }.getOrElse { fallback.fetchPlaces() }
+
+    override suspend fun createPlace(place: MapPlace): MapPlace {
+        val row = PlaceRow(
+            id = place.id, name = place.name, area = place.area, typeLabel = place.typeLabel,
+            distanceLabel = place.distanceLabel, mapX = place.coords.x, mapY = place.coords.y,
+            latitude = place.geo.latitude, longitude = place.geo.longitude,
+            stampKind = place.stampKind.rawValue,
+        )
+        runCatching {
+            client.post("map_places", row, PlaceRow.serializer(), ListSerializer(PlaceRow.serializer()))
+        }
+        return fallback.createPlace(place)
+    }
+
+    override suspend fun fetchEvents(): List<CalendarEvent> = runCatching {
+        val rows = client.get(
+            path = "calendar_events",
+            query = listOf("order" to "day_offset.asc,event_time.asc"),
+            deserializer = ListSerializer(EventRow.serializer()),
+        )
+        rows.map { row ->
+            CalendarEvent(
+                id = row.id, dayOffset = row.dayOffset, time = row.eventTime, title = row.title,
+                placeId = row.placeId, category = row.category,
+                layer = MapLayerFilter.fromRaw(row.layer),
+                stampKind = FlatStampKind.fromRaw(row.stampKind),
+                colorHex = row.colorHex, seatsLabel = row.seatsLabel,
+                attendees = row.attendeeIds, invitedFriendIds = row.invitedFriendIds,
+                images = row.images, description = row.description, isPublic = row.isPublic,
+            )
+        }
+    }.getOrElse { fallback.fetchEvents() }
+
+    override suspend fun createEvent(event: CalendarEvent): CalendarEvent {
+        val row = EventRow(
+            id = event.id, dayOffset = event.dayOffset, eventTime = event.time, title = event.title,
+            placeId = event.placeId, category = event.category, layer = event.layer.id,
+            stampKind = event.stampKind.rawValue, colorHex = event.colorHex, seatsLabel = event.seatsLabel,
+            attendeeIds = event.attendees, invitedFriendIds = event.invitedFriendIds,
+            images = event.images, description = event.description, isPublic = event.isPublic,
+        )
+        runCatching {
+            client.post("calendar_events", row, EventRow.serializer(), ListSerializer(EventRow.serializer()))
+        }
+        return fallback.createEvent(event)
+    }
+
+    override suspend fun fetchAcceptedMeetings(): List<AcceptedMeeting> = runCatching {
+        val rows = client.get(
+            path = "accepted_meetings",
+            deserializer = ListSerializer(MeetingRow.serializer()),
+        )
+        rows.map { row ->
+            AcceptedMeeting(
+                id = row.id, kind = MeetingKind.fromRaw(row.kind), groupTitle = row.groupTitle,
+                memberIds = row.memberIds, title = row.title, placeId = row.placeId,
+                placeName = row.placeName, area = row.area, distanceLabel = row.distanceLabel,
+                whenLabel = row.whenLabel, acceptedNote = row.acceptedNote,
+                recognitionSign = row.recognitionSign, stampKind = FlatStampKind.fromRaw(row.stampKind),
+                videoVerified = row.videoVerified, agreedCode = row.agreedCode,
+            )
+        }
+    }.getOrElse { fallback.fetchAcceptedMeetings() }
+
+    override suspend fun createMeeting(meeting: AcceptedMeeting): AcceptedMeeting {
+        val row = MeetingRow(
+            id = meeting.id, kind = meeting.kind.rawValue, groupTitle = meeting.groupTitle,
+            memberIds = meeting.memberIds, title = meeting.title, placeId = meeting.placeId,
+            placeName = meeting.placeName, area = meeting.area, distanceLabel = meeting.distanceLabel,
+            whenLabel = meeting.whenLabel, acceptedNote = meeting.acceptedNote,
+            recognitionSign = meeting.recognitionSign, stampKind = meeting.stampKind.rawValue,
+            videoVerified = meeting.videoVerified, agreedCode = meeting.agreedCode,
+        )
+        runCatching {
+            client.post("accepted_meetings", row, MeetingRow.serializer(), ListSerializer(MeetingRow.serializer()))
+        }
+        return fallback.createMeeting(meeting)
+    }
+
+    override suspend fun markMeetingVideoVerified(meetingId: String): AcceptedMeeting? {
+        runCatching {
+            client.patch(
+                path = "accepted_meetings",
+                query = listOf("id" to "eq.$meetingId"),
+                body = VideoVerifiedPatch(videoVerified = true),
+                serializer = VideoVerifiedPatch.serializer(),
+            )
+        }
+        return fallback.markMeetingVideoVerified(meetingId)
+    }
+
+    override suspend fun fetchCurrentUserProfile(): UserProfile = fallback.fetchCurrentUserProfile()
+    override suspend fun fetchCurrentUserVector(): PersonalityVector = fallback.fetchCurrentUserVector()
+    override suspend fun updateCurrentUserVector(vector: PersonalityVector) {
+        savePersonalityVector(vector, profileId = "luis")
+        fallback.updateCurrentUserVector(vector)
+    }
+    override suspend fun fetchKiezMedals(): List<KiezMedal> = fallback.fetchKiezMedals()
+}

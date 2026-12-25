@@ -36,7 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.wavey.core.models.AnalogEmojiID
+import com.wavey.core.shared.AnalogEmojiID
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.fromHex
 import com.wavey.ui.theme.waveyGlassCapsule

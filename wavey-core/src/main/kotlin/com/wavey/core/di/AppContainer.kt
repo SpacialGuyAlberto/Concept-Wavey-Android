@@ -1,23 +1,23 @@
 package com.wavey.core.di
 
-import com.wavey.core.protocols.EventRepository
-import com.wavey.core.protocols.FriendWaveIntelligenceProviding
-import com.wavey.core.protocols.MeetingRepository
-import com.wavey.core.protocols.PersonRepository
-import com.wavey.core.protocols.PlaceRepository
-import com.wavey.core.protocols.ProfileRepository
-import com.wavey.core.protocols.ResonanceCalculating
-import com.wavey.core.protocols.SearchIntentParsing
-import com.wavey.core.protocols.SupabaseAuthProviding
-import com.wavey.core.repositories.InMemoryDataStore
-import com.wavey.core.repositories.PostgresWaveyRepository
-import com.wavey.core.services.FriendWaveSupabaseConfig
-import com.wavey.core.services.FriendWaveSupabaseService
-import com.wavey.core.services.PostgresEndpointConfig
-import com.wavey.core.services.PostgresPostgRESTClient
-import com.wavey.core.services.ResonanceCalculator
-import com.wavey.core.services.SearchIntentParser
-import com.wavey.core.services.SupabaseAuthService
+import com.wavey.core.data.InMemoryDataStore
+import com.wavey.core.data.PostgresEndpointConfig
+import com.wavey.core.data.PostgresPostgRESTClient
+import com.wavey.core.data.PostgresWaveyRepository
+import com.wavey.core.discovery.PersonRepository
+import com.wavey.core.discovery.ResonanceCalculating
+import com.wavey.core.discovery.ResonanceCalculator
+import com.wavey.core.friendwave.FriendWaveIntelligenceProviding
+import com.wavey.core.friendwave.FriendWaveSupabaseConfig
+import com.wavey.core.friendwave.FriendWaveSupabaseService
+import com.wavey.core.friendwave.SupabaseAuthProviding
+import com.wavey.core.friendwave.SupabaseAuthService
+import com.wavey.core.map.EventRepository
+import com.wavey.core.map.PlaceRepository
+import com.wavey.core.meetings.MeetingRepository
+import com.wavey.core.profile.ProfileRepository
+import com.wavey.core.search.SearchIntentParser
+import com.wavey.core.search.SearchIntentParsing
 
 sealed interface DatabaseBackendMode {
     data object InMemory : DatabaseBackendMode
