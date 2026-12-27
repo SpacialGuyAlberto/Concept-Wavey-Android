@@ -41,6 +41,7 @@ import com.wavey.core.discovery.Person
 import com.wavey.core.map.CalendarEvent
 import com.wavey.core.map.MapPlace
 import com.wavey.ui.designsystem.WaveyFlatStampView
+import com.wavey.ui.navigation.WaveyDebugLog
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
@@ -128,12 +129,15 @@ fun RealAndroidMapView(
         )
     }
 
-    GoogleMap(
+        GoogleMap(
         modifier = modifier.fillMaxSize(),
         cameraPositionState = cameraPositionState,
         properties = mapProperties,
         uiSettings = mapUiSettings,
         mapColorScheme = if (isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
+        onMapLoaded = {
+            WaveyDebugLog.i("Map", "GoogleMap loaded (isDark=$isDark, places=${mapVM.places.size}, events=${mapVM.eventsOnSelectedDay.size})")
+        },
     ) {
         // Kiez-Puls Resonance Zone around DU (day 0)
         if (mapVM.selectedDayOffset == 0) {

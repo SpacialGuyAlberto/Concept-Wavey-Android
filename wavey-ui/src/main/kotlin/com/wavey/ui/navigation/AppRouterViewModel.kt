@@ -65,6 +65,7 @@ class AppRouterViewModel(
         get() = SeedPeopleData.areas[selectedAreaIndex % SeedPeopleData.areas.size]
 
     fun showToast(text: String) {
+        WaveyDebugLog.d("Toast", text)
         toastMessage = text
         toastJob?.cancel()
         toastJob = scope.launch {

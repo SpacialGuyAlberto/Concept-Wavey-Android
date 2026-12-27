@@ -69,11 +69,16 @@ fun WaveyRootView(
         onDispose { friendWaveVM.release() }
     }
 
+    LaunchedEffect(router.activeRoute) {
+        WaveyDebugLog.i("Nav", "Route -> ${router.activeRoute.rawValue} (${router.activeRoute.title}) isDark=${router.isDark}")
+    }
+
     LaunchedEffect(Unit) {
-        launch { discoveryVM.load() }
-        launch { mapVM.load() }
-        launch { meetingsVM.load() }
-        launch { profileVM.load() }
+        WaveyDebugLog.d("Data", "Loading initial repositories...")
+        launch { discoveryVM.load(); WaveyDebugLog.d("Data", "Discovery loaded: ${discoveryVM.people.size} people") }
+        launch { mapVM.load(); WaveyDebugLog.d("Data", "Map loaded: ${mapVM.places.size} places, ${mapVM.events.size} events") }
+        launch { meetingsVM.load(); WaveyDebugLog.d("Data", "Meetings loaded: ${meetingsVM.meetings.size} meetings") }
+        launch { profileVM.load(); WaveyDebugLog.d("Data", "Profile loaded: ${profileVM.profile.name}") }
     }
 
     fun toggleWave(person: Person) {
@@ -82,6 +87,7 @@ fun WaveyRootView(
     }
 
     fun handleImpulse(rawText: String) {
+        WaveyDebugLog.d("Impulse", "Submitted: \"$rawText\"")
         val safetyVerdict = friendWaveVM.evaluateSafety(rawText)
         if (safetyVerdict.isBlocked) {
             router.voiceModalOpen = false

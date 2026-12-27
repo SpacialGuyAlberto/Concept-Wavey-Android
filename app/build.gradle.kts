@@ -14,11 +14,11 @@ val localProps = Properties().apply {
 }
 val supabaseUrl = (localProps.getProperty("SUPABASE_URL")
     ?: System.getenv("SUPABASE_URL")
-    ?: "https://ggqgsqbwhichmfcatsra.supabase.co").trim()
+    ?: "https://boheeokrscxqkxlppnjn.supabase.co").trim()
 val supabasePublishableKey = (localProps.getProperty("SUPABASE_PUBLISHABLE_KEY")
     ?: localProps.getProperty("SUPABASE_ANON_KEY")
     ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")
-    ?: "sb_publishable_hwiztYy0zefb4qLmaR8XDg_Ew3PcOZK").trim()
+    ?: "sb_publishable_VpxRgrRY4ODh2VpXgQkZag_qC3wj5bK").trim()
 val mapsApiKey = (localProps.getProperty("MAPS_API_KEY")
     ?: localProps.getProperty("GOOGLE_MAPS_API_KEY")
     ?: System.getenv("GOOGLE_MAPS_API_KEY")

@@ -11,6 +11,7 @@ import com.wavey.core.discovery.PersonalityAxis
 import com.wavey.core.discovery.PersonalityVector
 import com.wavey.core.discovery.ResonanceCalculating
 import com.wavey.core.profile.ProfileRepository
+import com.wavey.ui.navigation.WaveyDebugLog
 import kotlin.math.round
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -93,12 +94,14 @@ class ProfileHubViewModel(
         )
         syncDraftFromProfile()
         isEditingPublicProfile = false
+        WaveyDebugLog.i("Profile", "Saved profile: name=${profile.name}, age=${profile.age}, role=${profile.role}")
         return true
     }
 
     fun selectLanguage(language: String) {
         if (language in supportedLanguages) {
             selectedLanguage = language
+            WaveyDebugLog.d("Profile", "Language changed -> $language")
         }
     }
 

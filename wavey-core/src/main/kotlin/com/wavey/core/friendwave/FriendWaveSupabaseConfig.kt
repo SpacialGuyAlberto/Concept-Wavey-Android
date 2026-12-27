@@ -26,9 +26,9 @@ data class FriendWaveSupabaseConfig(
     }
 
     companion object {
-        const val FRIEND_WAVE_PROJECT_REF = "ggqgsqbwhichmfcatsra"
-        const val DEFAULT_FRIEND_WAVE_URL = "https://ggqgsqbwhichmfcatsra.supabase.co"
-        const val DEFAULT_FRIEND_WAVE_PUBLISHABLE_KEY = "sb_publishable_hwiztYy0zefb4qLmaR8XDg_Ew3PcOZK"
+        const val FRIEND_WAVE_PROJECT_REF = "boheeokrscxqkxlppnjn"
+        const val DEFAULT_FRIEND_WAVE_URL = "https://boheeokrscxqkxlppnjn.supabase.co"
+        const val DEFAULT_FRIEND_WAVE_PUBLISHABLE_KEY = "sb_publishable_VpxRgrRY4ODh2VpXgQkZag_qC3wj5bK"
 
         fun looksLikeServiceRoleJwt(token: String): Boolean {
             val parts = token.trim().split(".")
