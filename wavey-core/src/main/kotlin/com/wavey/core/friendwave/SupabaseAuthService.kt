@@ -25,10 +25,18 @@ private data class AuthUserDto(
     @SerialName("is_anonymous") val isAnonymous: Boolean = false,
 )
 
+@Serializable
+private data class AuthErrorDto(
+    val msg: String? = null,
+    val message: String? = null,
+    @SerialName("error_description") val errorDescription: String? = null,
+    @SerialName("error_code") val errorCode: String? = null,
+)
+
 class SupabaseAuthService(
     private val config: FriendWaveSupabaseConfig,
-    private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SupabaseAuthProviding {
+    private val json: Json = Json { ignoreUnknownKeys = true }
     @Volatile
     private var _session: SupabaseSession? = null
 
@@ -40,18 +48,20 @@ class SupabaseAuthService(
 
     override suspend fun signInWithPassword(email: String, password: String): SupabaseSession =
         withContext(Dispatchers.IO) {
+            val cleanEmail = email.trim()
             val payload = buildJsonObject {
-                put("email", email.trim())
+                put("email", cleanEmail)
                 put("password", password)
             }.toString()
             val response = requestAuth("token?grant_type=password", payload)
-            parseSession(response, fallbackEmail = email.trim()).also { _session = it }
+            parseSession(response, fallbackEmail = cleanEmail).also { _session = it }
         }
 
     override suspend fun signUp(email: String, password: String, fullName: String): SupabaseSession =
         withContext(Dispatchers.IO) {
+            val cleanEmail = email.trim()
             val payload = buildJsonObject {
-                put("email", email.trim())
+                put("email", cleanEmail)
                 put("password", password)
                 put(
                     "data",
@@ -61,13 +71,21 @@ class SupabaseAuthService(
                 )
             }.toString()
             val response = requestAuth("signup", payload)
-            parseSession(response, fallbackEmail = email.trim()).also { _session = it }
+            parseSession(response, fallbackEmail = cleanEmail).also { _session = it }
         }
+
+    override suspend fun resetPasswordForEmail(email: String) = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("email", email.trim())
+        }.toString()
+        requestAuth("recover", payload)
+        Unit
+    }
 
     override suspend fun signInAnonymously(): SupabaseSession =
         withContext(Dispatchers.IO) {
             val response = requestAuth("signup", "{}")
-            parseSession(response, fallbackEmail = "guest@friend-wave.app", forceAnonymous = true)
+            parseSession(response, fallbackEmail = "guest@wavey.app", forceAnonymous = true)
                 .also { _session = it }
         }
 
@@ -90,8 +108,8 @@ class SupabaseAuthService(
         val parsed = json.decodeFromString(AuthTokenResponse.serializer(), responseBody)
         val token = parsed.accessToken
             ?: throw DatabaseClientError.HttpError(
-                statusCode = 202,
-                body = "Cuenta creada. Revisa tu correo para confirmar antes de iniciar sesión.",
+                statusCode = EMAIL_CONFIRMATION_REQUIRED_CODE,
+                body = "Konto erstellt! Bitte bestätige deine E-Mail-Adresse und melde dich danach an.",
             )
         return SupabaseSession(
             accessToken = token,
@@ -123,11 +141,34 @@ class SupabaseAuthService(
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                throw DatabaseClientError.HttpError(code, body)
+                throw DatabaseClientError.HttpError(code, friendlyAuthError(body, code))
             }
             body
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun friendlyAuthError(rawBody: String, statusCode: Int): String {
+        val dto = runCatching { json.decodeFromString(AuthErrorDto.serializer(), rawBody) }.getOrNull()
+        val raw = (dto?.msg ?: dto?.errorDescription ?: dto?.message ?: rawBody).trim()
+        val lower = raw.lowercase()
+        val code = dto?.errorCode?.lowercase().orEmpty()
+        return when {
+            code == "invalid_credentials" || lower.contains("invalid login credentials") ->
+                "E-Mail-Adresse oder Passwort ist falsch."
+            code == "email_not_confirmed" || lower.contains("email not confirmed") ->
+                "Bitte bestätige zuerst deine E-Mail-Adresse über den Link in deinem Postfach."
+            code == "user_already_exists" || lower.contains("already registered") ->
+                "Für diese E-Mail-Adresse existiert bereits ein Konto."
+            code == "over_email_send_rate_limit" || statusCode == 429 ->
+                "Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut."
+            raw.isNotBlank() -> raw
+            else -> "Authentifizierung fehlgeschlagen (HTTP $statusCode)."
+        }
+    }
+
+    companion object {
+        const val EMAIL_CONFIRMATION_REQUIRED_CODE = 202
     }
 }

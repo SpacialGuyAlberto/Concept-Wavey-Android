@@ -8,6 +8,7 @@ interface SupabaseAuthProviding {
     val activeAccessToken: String?
     suspend fun signInWithPassword(email: String, password: String): SupabaseSession
     suspend fun signUp(email: String, password: String, fullName: String): SupabaseSession
+    suspend fun resetPasswordForEmail(email: String)
     suspend fun signInAnonymously(): SupabaseSession
     suspend fun signOut()
 }

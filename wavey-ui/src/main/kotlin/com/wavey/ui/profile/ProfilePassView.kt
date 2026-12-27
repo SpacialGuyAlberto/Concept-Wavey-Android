@@ -41,6 +41,8 @@ import com.wavey.ui.theme.WaveyTypography
 fun ProfilePassView(
     router: AppRouterViewModel,
     profileVM: ProfileHubViewModel,
+    signedInEmail: String? = null,
+    onSignOut: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isDark = router.isDark
@@ -104,6 +106,8 @@ fun ProfilePassView(
             router = router,
             profileVM = profileVM,
             isDark = isDark,
+            signedInEmail = signedInEmail,
+            onSignOut = onSignOut,
         )
     }
 }

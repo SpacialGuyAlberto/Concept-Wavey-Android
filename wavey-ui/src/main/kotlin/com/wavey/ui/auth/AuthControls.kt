@@ -15,12 +15,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -132,27 +135,73 @@ private fun ModeTab(isDark: Boolean, label: String, selected: Boolean, onClick: 
 }
 
 @Composable
-internal fun WaveyPrimaryButton(isDark: Boolean, text: String, onClick: () -> Unit) {
+internal fun WaveyPrimaryButton(
+    isDark: Boolean,
+    text: String,
+    onClick: () -> Unit,
+    isLoading: Boolean = false,
+) {
     Button(
         onClick = onClick,
+        enabled = !isLoading,
         shape = RoundedCornerShape(13.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = WaveyPalette.petrol,
             contentColor = WaveyPalette.ivory,
+            disabledContainerColor = WaveyPalette.petrol.copy(alpha = 0.65f),
+            disabledContentColor = WaveyPalette.ivory.copy(alpha = 0.85f),
         ),
         modifier = Modifier
             .fillMaxWidth()
             .height(53.dp),
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(text = text, style = WaveyTypography.body(size = 15f, weight = FontWeight.Bold))
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = WaveyPalette.ivory,
+                    strokeWidth = 2.2.dp,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Text(text = text, style = WaveyTypography.body(size = 15f, weight = FontWeight.Bold))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(19.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AuthStatusBanner(isDark: Boolean, text: String, isError: Boolean) {
+    val accent = if (isError) {
+        if (isDark) WaveyPalette.voiceOrange else WaveyPalette.terracotta
+    } else {
+        WaveyPalette.accentLabel(isDark)
+    }
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = WaveyPalette.cardSurface(isDark),
+        border = BorderStroke(1.dp, if (isError) accent.copy(alpha = 0.7f) else WaveyPalette.border(isDark)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.Check,
                 contentDescription = null,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(19.dp),
+                tint = accent,
+                modifier = Modifier.size(18.dp),
             )
+            Text(text = text, color = WaveyPalette.primaryText(isDark), style = WaveyTypography.body(size = 14f))
         }
     }
 }

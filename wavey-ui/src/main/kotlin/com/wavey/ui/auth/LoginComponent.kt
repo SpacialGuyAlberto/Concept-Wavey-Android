@@ -119,13 +119,19 @@ fun LoginComponent(
 
         WaveyPrimaryButton(
             isDark = isDark,
-            text = if (isReset) "E-Mail-Adresse prüfen" else "Anmelden",
+            text = if (isReset) "Link zum Zurücksetzen senden" else "Anmelden",
             onClick = onSubmit,
+            isLoading = state.isLoading,
         )
+
+        state.errorMessage?.let { errText ->
+            Spacer(Modifier.height(16.dp))
+            AuthStatusBanner(isDark = isDark, text = errText, isError = true)
+        }
 
         state.notice?.let { noticeText ->
             Spacer(Modifier.height(16.dp))
-            AuthNoticeBanner(isDark = isDark, text = noticeText)
+            AuthStatusBanner(isDark = isDark, text = noticeText, isError = false)
         }
 
         if (!isReset) {
@@ -156,30 +162,5 @@ private fun BackToLoginButton(isDark: Boolean, onClick: () -> Unit) {
             color = WaveyPalette.accentLabel(isDark),
             style = WaveyTypography.body(size = 14f, weight = FontWeight.SemiBold),
         )
-    }
-}
-
-@Composable
-private fun AuthNoticeBanner(isDark: Boolean, text: String) {
-    Surface(
-        shape = RoundedCornerShape(13.dp),
-        color = WaveyPalette.cardSurface(isDark),
-        border = BorderStroke(1.dp, WaveyPalette.border(isDark)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Check,
-                contentDescription = null,
-                tint = WaveyPalette.accentLabel(isDark),
-                modifier = Modifier.size(18.dp),
-            )
-            Text(text = text, color = WaveyPalette.primaryText(isDark), style = WaveyTypography.body(size = 14f))
-        }
     }
 }

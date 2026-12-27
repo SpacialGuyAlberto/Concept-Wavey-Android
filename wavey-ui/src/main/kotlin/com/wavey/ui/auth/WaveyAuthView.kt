@@ -17,20 +17,42 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wavey.core.auth.AuthMode
+import com.wavey.core.friendwave.FriendWaveSupabaseConfig
+import com.wavey.core.friendwave.SupabaseAuthProviding
+import com.wavey.core.friendwave.SupabaseAuthService
+import com.wavey.core.friendwave.SupabaseSession
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 
 @Composable
 fun WaveyAuthView(
     modifier: Modifier = Modifier,
-    viewModel: WaveyAuthViewModel = remember { WaveyAuthViewModel() },
+    authService: SupabaseAuthProviding? = null,
+    onAuthenticated: ((SupabaseSession) -> Unit)? = null,
+    onContinueAsGuest: (() -> Unit)? = null,
+    viewModel: WaveyAuthViewModel? = null,
 ) {
-    val state = viewModel.uiState
+    val scope = rememberCoroutineScope()
+    val resolvedViewModel = viewModel ?: remember(authService, onAuthenticated, onContinueAsGuest) {
+        WaveyAuthViewModel(
+            authService = authService ?: SupabaseAuthService(
+                FriendWaveSupabaseConfig(
+                    projectUrl = FriendWaveSupabaseConfig.DEFAULT_FRIEND_WAVE_URL,
+                    apiKey = FriendWaveSupabaseConfig.DEFAULT_FRIEND_WAVE_PUBLISHABLE_KEY,
+                ),
+            ),
+            scope = scope,
+            onAuthenticated = onAuthenticated,
+            onContinueAsGuest = onContinueAsGuest,
+        )
+    }
+    val state = resolvedViewModel.uiState
     val isDark = state.isDark
 
     Box(
@@ -43,19 +65,19 @@ fun WaveyAuthView(
         when (state.stage) {
             AuthStage.CONNECTION -> ConnectionScreen(
                 isDark = isDark,
-                onSkip = viewModel::finishConnectionAnimation,
-                onComplete = viewModel::finishConnectionAnimation,
+                onSkip = resolvedViewModel::finishConnectionAnimation,
+                onComplete = resolvedViewModel::finishConnectionAnimation,
             )
 
             AuthStage.DISCOVER -> DiscoverScreen(
                 state = state,
-                onToggleTheme = viewModel::toggleTheme,
-                onTogglePause = viewModel::togglePause,
-                onSelectActivity = viewModel::selectActivity,
-                onBack = viewModel::backToAccount,
+                onToggleTheme = resolvedViewModel::toggleTheme,
+                onTogglePause = resolvedViewModel::togglePause,
+                onSelectActivity = resolvedViewModel::selectActivity,
+                onBack = resolvedViewModel::backToAccount,
             )
 
-            AuthStage.ACCOUNT -> AccountStage(state = state, viewModel = viewModel)
+            AuthStage.ACCOUNT -> AccountStage(state = state, viewModel = resolvedViewModel)
         }
     }
 }
@@ -110,7 +132,7 @@ private fun AccountStage(state: WaveyAuthUiState, viewModel: WaveyAuthViewModel)
         Spacer(Modifier.height(32.dp))
 
         Text(
-            text = "Wavey · Vorschau ohne Konto-Speicherung",
+            text = "Wavey · Sicher verbunden mit Supabase Auth",
             color = WaveyPalette.secondaryText(isDark),
             style = WaveyTypography.body(size = 13f),
             textAlign = TextAlign.Center,

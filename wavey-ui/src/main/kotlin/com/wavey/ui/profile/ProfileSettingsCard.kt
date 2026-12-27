@@ -38,6 +38,8 @@ internal fun ProfileSettingsCard(
     router: AppRouterViewModel,
     profileVM: ProfileHubViewModel,
     isDark: Boolean,
+    signedInEmail: String? = null,
+    onSignOut: (() -> Unit)? = null,
 ) {
     var languageExpanded by remember { mutableStateOf(false) }
     var appearanceExpanded by remember { mutableStateOf(false) }
@@ -89,6 +91,41 @@ internal fun ProfileSettingsCard(
             },
             isDark = isDark,
         )
+
+        if (onSignOut != null) {
+            HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.55f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Konto",
+                        style = WaveyTypography.body(15f),
+                        color = WaveyPalette.primaryText(isDark),
+                    )
+                    Text(
+                        text = signedInEmail ?: "Gastmodus",
+                        style = WaveyTypography.body(12.5f),
+                        color = WaveyPalette.secondaryText(isDark),
+                    )
+                }
+                Surface(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(10.dp),
+                    color = WaveyPalette.subtleSurface(isDark),
+                    border = BorderStroke(1.dp, WaveyPalette.border(isDark)),
+                ) {
+                    Text(
+                        text = if (signedInEmail != null) "Abmelden" else "Anmelden",
+                        style = WaveyTypography.body(14f, FontWeight.Medium),
+                        color = WaveyPalette.accentLabel(isDark),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

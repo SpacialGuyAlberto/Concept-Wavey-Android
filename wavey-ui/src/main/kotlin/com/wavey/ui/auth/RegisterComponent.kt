@@ -95,7 +95,22 @@ fun RegisterComponent(
 
         Spacer(Modifier.height(24.dp))
 
-        WaveyPrimaryButton(isDark = isDark, text = "Konto erstellen", onClick = onSubmit)
+        WaveyPrimaryButton(
+            isDark = isDark,
+            text = "Konto erstellen",
+            onClick = onSubmit,
+            isLoading = state.isLoading,
+        )
+
+        state.errorMessage?.let { errText ->
+            Spacer(Modifier.height(16.dp))
+            AuthStatusBanner(isDark = isDark, text = errText, isError = true)
+        }
+
+        state.notice?.let { noticeText ->
+            Spacer(Modifier.height(16.dp))
+            AuthStatusBanner(isDark = isDark, text = noticeText, isError = false)
+        }
 
         Spacer(Modifier.height(16.dp))
 

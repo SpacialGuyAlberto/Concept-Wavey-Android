@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 fun WaveyRootView(
     container: WaveyAppContainer,
     initialRoute: AppRoute = AppRoute.HOME,
+    signedInEmail: String? = null,
+    onSignOut: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -175,7 +177,12 @@ fun WaveyRootView(
                         onSubmitImpulse = ::handleImpulse,
                     )
 
-                    AppRoute.PROFILE -> ProfilePassView(router = router, profileVM = profileVM)
+                    AppRoute.PROFILE -> ProfilePassView(
+                        router = router,
+                        profileVM = profileVM,
+                        signedInEmail = signedInEmail,
+                        onSignOut = onSignOut,
+                    )
 
                     AppRoute.TREFFEN -> AcceptedMeetingsView(
                         router = router,

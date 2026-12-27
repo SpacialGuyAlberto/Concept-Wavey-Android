@@ -6,17 +6,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import com.wavey.core.di.DatabaseBackendMode
 import com.wavey.core.di.WaveyAppContainer
 import com.wavey.ui.auth.WaveyAuthView
 import com.wavey.ui.navigation.AppRoute
 import com.wavey.ui.navigation.WaveyDebugLog
 import com.wavey.ui.navigation.WaveyRootView
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    // Dependency Injection root connected to Friend-Wave Supabase backend:
-    // - Uses BuildConfig.SUPABASE_URL & BuildConfig.SUPABASE_PUBLISHABLE_KEY (from local.properties or defaults)
-    // - Gracefully falls back to offline seed data when unauthenticated or offline
+    // Dependency Injection root connected to Wavey Supabase backend:
+    // - Uses BuildConfig.SUPABASE_URL & BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    // - Gracefully falls back to offline seed data when offline
     private val container = WaveyAppContainer(
         mode = DatabaseBackendMode.Supabase(
             projectUrl = BuildConfig.SUPABASE_URL,
@@ -29,21 +35,51 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WaveyDebugLog.isEnabled = BuildConfig.DEBUG
         enableEdgeToEdge()
-        val initialRoute = AppRoute.fromRaw(intent?.getStringExtra("route")) ?: AppRoute.HOME
-        // Preview entry for the account flow: `adb shell am start -n com.wavey.app/.MainActivity --es screen auth`
-        val showAuth = intent?.getStringExtra("screen") == "auth"
+        val explicitRoute = AppRoute.fromRaw(intent?.getStringExtra("route"))
+        val initialRoute = explicitRoute ?: AppRoute.HOME
+        val forceAuth = intent?.getStringExtra("screen") == "auth"
+        val startUnlocked = explicitRoute != null && !forceAuth
+
         WaveyDebugLog.i(
             "Lifecycle",
-            "MainActivity.onCreate route=${initialRoute.rawValue} showAuth=$showAuth debug=${BuildConfig.DEBUG} supabase=${BuildConfig.SUPABASE_URL}",
+            "MainActivity.onCreate route=${initialRoute.rawValue} startUnlocked=$startUnlocked debug=${BuildConfig.DEBUG} supabase=${BuildConfig.SUPABASE_URL}",
         )
+
         setContent {
+            val scope = rememberCoroutineScope()
+            var hasEnteredApp by remember {
+                mutableStateOf(startUnlocked || container.authService.currentSession != null)
+            }
+            var authenticatedEmail by remember {
+                mutableStateOf(container.authService.currentSession?.email)
+            }
+
             MaterialTheme(colorScheme = darkColorScheme()) {
-                if (showAuth) {
-                    WaveyAuthView()
+                if (!hasEnteredApp) {
+                    WaveyAuthView(
+                        authService = container.authService,
+                        onAuthenticated = { session ->
+                            authenticatedEmail = session.email
+                            hasEnteredApp = true
+                        },
+                        onContinueAsGuest = {
+                            authenticatedEmail = null
+                            hasEnteredApp = true
+                        },
+                    )
                 } else {
                     WaveyRootView(
                         container = container,
                         initialRoute = initialRoute,
+                        signedInEmail = authenticatedEmail,
+                        onSignOut = {
+                            scope.launch {
+                                WaveyDebugLog.i("Auth", "Signing out from Supabase...")
+                                container.authService.signOut()
+                                authenticatedEmail = null
+                                hasEnteredApp = false
+                            }
+                        },
                     )
                 }
             }
