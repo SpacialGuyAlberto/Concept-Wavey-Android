@@ -1,7 +1,6 @@
 package com.wavey.ui.map
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wavey.core.discovery.Person
 import com.wavey.core.map.MapLayerFilter
@@ -45,6 +49,7 @@ import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
 import com.wavey.ui.theme.waveyGlassCapsule
 import com.wavey.ui.theme.waveyGlassCircle
+import kotlinx.coroutines.launch
 
 @Composable
 fun Map3DView(
@@ -55,6 +60,7 @@ fun Map3DView(
     modifier: Modifier = Modifier,
 ) {
     val isDark = router.isDark
+    val scope = rememberCoroutineScope()
     val focusedPerson = mapVM.focusedMapPersonId?.let { discoveryVM.personById(it) }
     val nearbyPeopleOnMap = discoveryVM.people
         .filter { person ->
@@ -63,14 +69,33 @@ fun Map3DView(
         }
         .sortedBy { it.distanceMeters }
 
+    fun applyResolvedGeo(resolved: ResolvedGeoLocation) {
+        when {
+            mapVM.isPickingRouteOnMap -> {
+                mapVM.appendRouteWaypoint(resolved.coordinate, customName = resolved.title)
+                mapVM.searchOpen = false
+                router.showToast("Etappe hinzugefügt: ${resolved.title}")
+            }
+            mapVM.composerOpen && mapVM.isPickingLocationOnMap -> {
+                mapVM.selectComposerGeoLocation(resolved)
+                mapVM.searchOpen = false
+                router.showToast("Standort gewählt: ${resolved.title}")
+            }
+            else -> {
+                mapVM.focusOnResolvedGeoLocation(resolved)
+                router.showToast("${resolved.title} · ${resolved.distanceLabel}")
+            }
+        }
+    }
+
     val activeFocusChipTitle = when {
         focusedPerson != null -> "${focusedPerson.name} · ${focusedPerson.spot}"
+        mapVM.focusedGeoLocation != null -> "${mapVM.focusedGeoLocation!!.title} · ${mapVM.focusedGeoLocation!!.distanceLabel}"
         mapVM.activePlaceObject != null -> "${mapVM.activePlaceObject!!.name} · ${mapVM.activePlaceObject!!.distanceLabel}"
         else -> null
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Layer 0: Interactive 3D Map of Hamburg
         RealAndroidMapView(
             mapVM = mapVM,
             isDark = isDark,
@@ -78,6 +103,11 @@ fun Map3DView(
             focusedPerson = focusedPerson,
             onTapDu = { router.activeRoute = AppRoute.PROFILE },
             onSelectEvent = { ev, place ->
+                if (mapVM.isPickingRouteOnMap) {
+                    mapVM.appendRouteWaypoint(place.geo, customName = place.name)
+                    router.showToast("Etappe: ${place.name}")
+                    return@RealAndroidMapView
+                }
                 if (mapVM.composerOpen && mapVM.isPickingLocationOnMap) {
                     mapVM.selectComposerPlace(place)
                     router.showToast("Standort gewählt: ${place.name}")
@@ -116,128 +146,75 @@ fun Map3DView(
                     router.showToast("${person.firstName} · ${person.distanceLabel} entfernt")
                 }
             },
+            onTapMapCoordinate = { geo ->
+                when {
+                    mapVM.isPickingRouteOnMap -> {
+                        mapVM.appendRouteWaypoint(geo)
+                        router.showToast("Etappe ${mapVM.composerRouteWaypoints.size} markiert")
+                    }
+                    mapVM.composerOpen && mapVM.isPickingLocationOnMap -> {
+                        mapVM.selectCustomMapCoordinate(geo)
+                        router.showToast("Pin angepasst: ${mapVM.activeComposerLocationTitle}")
+                    }
+                }
+            },
         )
 
-        // Top Atmospheric Vignette
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(110.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = if (isDark) 0.44f else 0.16f), Color.Transparent),
-                    ),
-                ),
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (isDark) 0.44f else 0.16f), Color.Transparent))),
         )
 
-        // Layer 1: Floating Glassmorphic Search Bar, Side Controls & 28-Day Calendar Dock
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Top Search Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .waveyGlassCircle(isDark = isDark, tintOpacity = 0.46f)
-                        .clickable {
-                            mapVM.calendarExpandedTop = false
-                            router.activeRoute = AppRoute.HOME
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = "Zurück", tint = WaveyPalette.primaryText(isDark), modifier = Modifier.size(20.dp))
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .waveyGlassCapsule(isDark = isDark, tintOpacity = 0.46f)
-                        .padding(start = 13.dp, end = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = WaveyPalette.petrol, modifier = Modifier.size(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                mapVM.searchOpen = true
-                                mapVM.filterPopoverOpen = false
-                            },
-                    ) {
-                        if (mapVM.placeQuery.isEmpty()) {
-                            Text("Ort, Café oder Kiez...", style = WaveyTypography.body(13.5f), color = WaveyPalette.secondaryText(isDark))
-                        }
-                        BasicTextField(
-                            value = mapVM.placeQuery,
-                            onValueChange = {
-                                mapVM.placeQuery = it
-                                mapVM.searchOpen = true
-                            },
-                            singleLine = true,
-                            textStyle = WaveyTypography.body(13.5f).copy(color = WaveyPalette.primaryText(isDark)),
-                            cursorBrush = SolidColor(WaveyPalette.petrol),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+            MapTopSearchBar(
+                router = router,
+                mapVM = mapVM,
+                isDark = isDark,
+                onSubmitDirectSearch = {
+                    scope.launch {
+                        val resolved = mapVM.geoSearchService.searchDirectQuery(mapVM.placeQuery, mapVM.cameraGeoCenter)
+                        if (resolved != null) applyResolvedGeo(resolved)
                     }
-                    if (mapVM.placeQuery.isNotEmpty() || mapVM.activePlaceFilterId != null) {
-                        Icon(
-                            imageVector = Icons.Filled.Cancel,
-                            contentDescription = "Leeren",
-                            tint = WaveyPalette.secondaryText(isDark),
-                            modifier = Modifier.size(16.dp).clickable { mapVM.clearPlaceSearch() },
-                        )
-                    }
-                    Box(Modifier.width(1.dp).height(18.dp).background(WaveyPalette.border(isDark).copy(alpha = 0.65f)))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(if (mapVM.activeLayer != MapLayerFilter.ALL) WaveyPalette.petrol else WaveyPalette.subtleSurface(isDark).copy(alpha = 0.75f))
-                            .clickable {
-                                mapVM.filterPopoverOpen = !mapVM.filterPopoverOpen
-                                mapVM.searchOpen = false
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color.fromHex(mapVM.activeLayer.hexColor)))
-                        val fg = if (mapVM.activeLayer != MapLayerFilter.ALL) WaveyPalette.ivory else WaveyPalette.primaryText(isDark)
-                        Text(if (mapVM.activeLayer == MapLayerFilter.ALL) "Filter" else mapVM.activeLayer.shortLabel, style = WaveyTypography.body(11.5f, FontWeight.Bold), color = fg)
-                        Icon(Icons.Filled.Tune, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
-                    }
-                }
-            }
+                },
+            )
 
             if (mapVM.searchOpen) {
-                MapSearchDropdown(router = router, mapVM = mapVM)
+                MapSearchDropdown(
+                    router = router,
+                    mapVM = mapVM,
+                    onSelectGeoSuggestion = { suggestion ->
+                        applyResolvedGeo(mapVM.geoSearchService.resolve(suggestion))
+                    },
+                )
             } else if (mapVM.filterPopoverOpen) {
                 MapFilterPopover(router = router, mapVM = mapVM)
             } else if (activeFocusChipTitle != null) {
                 Row(
-                    modifier = Modifier
-                        .waveyGlassCapsule(isDark = isDark, tintOpacity = 0.72f)
-                        .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    modifier = Modifier.waveyGlassCapsule(isDark = isDark, tintOpacity = 0.74f).padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = WaveyPalette.petrol, modifier = Modifier.size(13.dp))
-                    Text(activeFocusChipTitle, style = WaveyTypography.body(11.5f, FontWeight.Bold), color = WaveyPalette.primaryText(isDark), maxLines = 1)
+                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = WaveyPalette.editorialAccent(isDark), modifier = Modifier.size(13.dp))
+                    Text(activeFocusChipTitle, style = WaveyTypography.body(11.5f, FontWeight.Bold), color = WaveyPalette.primaryText(isDark), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (mapVM.focusedGeoLocation != null) {
+                        Text(
+                            text = "+ Plan hier",
+                            style = WaveyTypography.mono(9.5f),
+                            color = WaveyPalette.ivory,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(WaveyPalette.editorialAccentSolid(isDark))
+                                .clickable { mapVM.openComposerAtFocusedGeoLocation() }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                     Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.18f))
-                            .clickable { mapVM.clearPlaceSearch() },
+                        modifier = Modifier.size(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.18f)).clickable { mapVM.clearPlaceSearch() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = "Zurücksetzen", tint = WaveyPalette.primaryText(isDark), modifier = Modifier.size(11.dp))
@@ -248,19 +225,19 @@ fun Map3DView(
             if (!mapVM.calendarExpandedTop) {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.weight(1f))
-                    MapFloatingSideControls(
-                        router = router,
-                        mapVM = mapVM,
-                        nearbyCount = nearbyPeopleOnMap.size,
-                    )
+                    MapFloatingSideControls(router = router, mapVM = mapVM, nearbyCount = nearbyPeopleOnMap.size)
                 }
                 Spacer(modifier = Modifier.weight(1f))
             }
 
-            if (mapVM.composerOpen && mapVM.isPickingLocationOnMap) {
-                MapLocationPickerBanner(mapVM = mapVM, isDark = isDark)
-            } else {
-                MapCalendarDockView(
+            when {
+                mapVM.isPickingRouteOnMap -> MapRoutePlannerBannerView(
+                    mapVM = mapVM,
+                    isDark = isDark,
+                    onFinished = { router.showToast("Outdoor-Route übernommen") },
+                )
+                mapVM.composerOpen && mapVM.isPickingLocationOnMap -> MapLocationPickerBanner(mapVM = mapVM, isDark = isDark)
+                else -> MapCalendarDockView(
                     router = router,
                     mapVM = mapVM,
                     discoveryVM = discoveryVM,

@@ -1,12 +1,7 @@
 package com.wavey.core.discovery
 
+import com.wavey.core.map.GeoCoordinate
 import kotlinx.serialization.Serializable
-
-@Serializable
-data class MapPoint(
-    val x: Double,
-    val y: Double,
-)
 
 @Serializable
 enum class PersonalityAxis(
@@ -110,7 +105,7 @@ data class Person(
     val distanceMeters: Int,
     val distanceLabel: String,
     val activeStatus: String,
-    val mapCoords: MapPoint,
+    val geo: GeoCoordinate,
     val paletteHexes: List<String>,
     val avatarStyle: Int,
     val theyWantMeetAgain: Boolean,

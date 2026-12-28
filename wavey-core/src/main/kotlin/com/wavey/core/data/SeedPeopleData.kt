@@ -2,10 +2,10 @@ package com.wavey.core.data
 
 import com.wavey.core.discovery.HighPrecisionMatch
 import com.wavey.core.discovery.IdentityVerification
-import com.wavey.core.discovery.MapPoint
 import com.wavey.core.discovery.MatchTag
 import com.wavey.core.discovery.Person
 import com.wavey.core.discovery.PersonalityVector
+import com.wavey.core.map.GeoCoordinate
 import com.wavey.core.meetings.MeetingKind
 import com.wavey.core.profile.KiezMedal
 import com.wavey.core.profile.UserProfile
@@ -51,7 +51,7 @@ object SeedPeopleData {
             moodAffinityNote = "Gleiche ruhige Stimmung für Filterkaffee und ein ehrliches Gespräch ohne Eile.",
             photoURL = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 280, distanceLabel = "280 m", activeStatus = "Im Café aktiv",
-            mapCoords = MapPoint(63.0, 50.0), paletteHexes = listOf("#dce8e8", "#d5a083", "#231d1b", "#202c2f"),
+            geo = GeoCoordinate.fromLegacyMap(63.0, 50.0), paletteHexes = listOf("#dce8e8", "#d5a083", "#231d1b", "#202c2f"),
             avatarStyle = 0, theyWantMeetAgain = true,
         ),
         Person(
@@ -63,7 +63,7 @@ object SeedPeopleData {
             moodAffinityNote = "Ähnlich gelassenes Tempo für einen kurzen Espresso und einen Gang durchs Viertel.",
             photoURL = "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 420, distanceLabel = "420 m", activeStatus = "Vor 4 Min. nah",
-            mapCoords = MapPoint(31.0, 41.0), paletteHexes = listOf("#d4dce4", "#9c614a", "#2c2428", "#394c56"),
+            geo = GeoCoordinate.fromLegacyMap(31.0, 41.0), paletteHexes = listOf("#d4dce4", "#9c614a", "#2c2428", "#394c56"),
             avatarStyle = 1, theyWantMeetAgain = false,
         ),
         Person(
@@ -75,7 +75,7 @@ object SeedPeopleData {
             moodAffinityNote = "Eure Stimmung passt gut für eine unkomplizierte Feierabendrunde im Kiez.",
             photoURL = "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 540, distanceLabel = "540 m", activeStatus = "Offen für Pläne",
-            mapCoords = MapPoint(75.0, 61.0), paletteHexes = listOf("#e2d6ca", "#b67f68", "#2d2326", "#3d5854"),
+            geo = GeoCoordinate.fromLegacyMap(75.0, 61.0), paletteHexes = listOf("#e2d6ca", "#b67f68", "#2d2326", "#3d5854"),
             avatarStyle = 0, theyWantMeetAgain = true,
         ),
         Person(
@@ -87,7 +87,7 @@ object SeedPeopleData {
             moodAffinityNote = "Sehr nah an deinem Mood: stille Eckcafés und Gespräche ohne Handy auf dem Tisch.",
             photoURL = "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 610, distanceLabel = "610 m", activeStatus = "Heute im Viertel",
-            mapCoords = MapPoint(71.0, 43.0), paletteHexes = listOf("#d7dfd8", "#c69378", "#2c231e", "#2f4542"),
+            geo = GeoCoordinate.fromLegacyMap(71.0, 43.0), paletteHexes = listOf("#d7dfd8", "#c69378", "#2c231e", "#2f4542"),
             avatarStyle = 1, theyWantMeetAgain = true,
         ),
         Person(
@@ -99,7 +99,7 @@ object SeedPeopleData {
             moodAffinityNote = "Ruhige Wellenlänge für einen langsamen Spaziergang mit Kaffee am Ufer.",
             photoURL = "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 740, distanceLabel = "740 m", activeStatus = "Heute unterwegs",
-            mapCoords = MapPoint(52.0, 38.0), paletteHexes = listOf("#adb5a0", "#bf805d", "#382a2d", "#5c6b4e"),
+            geo = GeoCoordinate.fromLegacyMap(52.0, 38.0), paletteHexes = listOf("#adb5a0", "#bf805d", "#382a2d", "#5c6b4e"),
             avatarStyle = 2, theyWantMeetAgain = true,
         ),
         Person(
@@ -111,7 +111,7 @@ object SeedPeopleData {
             moodAffinityNote = "Fast identische Stimmung heute: warme Café-Atmosphäre und leiser Ideenaustausch.",
             photoURL = "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 830, distanceLabel = "830 m", activeStatus = "Offen am Abend",
-            mapCoords = MapPoint(37.0, 49.0), paletteHexes = listOf("#e5dcd2", "#d7a892", "#3d2e26", "#35595e"),
+            geo = GeoCoordinate.fromLegacyMap(37.0, 49.0), paletteHexes = listOf("#e5dcd2", "#d7a892", "#3d2e26", "#35595e"),
             avatarStyle = 0, theyWantMeetAgain = true,
         ),
         Person(
@@ -123,7 +123,7 @@ object SeedPeopleData {
             moodAffinityNote = "Angenehme, unaufgeregte Energie für einen offenen Tisch am frühen Abend.",
             photoURL = "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 920, distanceLabel = "920 m", activeStatus = "Am Tisch aktiv",
-            mapCoords = MapPoint(28.0, 62.0), paletteHexes = listOf("#dcd4c8", "#b58367", "#261f1d", "#3e594c"),
+            geo = GeoCoordinate.fromLegacyMap(28.0, 62.0), paletteHexes = listOf("#dcd4c8", "#b58367", "#261f1d", "#3e594c"),
             avatarStyle = 1, theyWantMeetAgain = false,
         ),
         Person(
@@ -135,7 +135,7 @@ object SeedPeopleData {
             moodAffinityNote = "Gute Balance aus Ruhe und feinem Humor für eine kleine Runde am Abend.",
             photoURL = "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 1050, distanceLabel = "1,0 km", activeStatus = "Später offen",
-            mapCoords = MapPoint(58.0, 69.0), paletteHexes = listOf("#dde5e2", "#cfa089", "#2b2220", "#485a64"),
+            geo = GeoCoordinate.fromLegacyMap(58.0, 69.0), paletteHexes = listOf("#dde5e2", "#cfa089", "#2b2220", "#485a64"),
             avatarStyle = 2, theyWantMeetAgain = true,
         ),
         Person(
@@ -147,7 +147,7 @@ object SeedPeopleData {
             moodAffinityNote = "Entspannte Nachmittags-Welle für frische Luft und einen Filterkaffee danach.",
             photoURL = "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 1200, distanceLabel = "1,2 km", activeStatus = "Am Ufer aktiv",
-            mapCoords = MapPoint(60.0, 35.0), paletteHexes = listOf("#d6e0d8", "#be8b70", "#2b2420", "#33535b"),
+            geo = GeoCoordinate.fromLegacyMap(60.0, 35.0), paletteHexes = listOf("#d6e0d8", "#be8b70", "#2b2420", "#33535b"),
             avatarStyle = 1, theyWantMeetAgain = false,
         ),
         Person(
@@ -159,7 +159,7 @@ object SeedPeopleData {
             moodAffinityNote = "Hoher Einklang bei ruhigen Zweiergesprächen über Alltag, Film und Nachbarschaft.",
             photoURL = "https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=760&q=85",
             distanceMeters = 1380, distanceLabel = "1,4 km", activeStatus = "Heute Abend offen",
-            mapCoords = MapPoint(47.0, 58.0), paletteHexes = listOf("#e2dad2", "#c89278", "#261e1d", "#3a545c"),
+            geo = GeoCoordinate.fromLegacyMap(47.0, 58.0), paletteHexes = listOf("#e2dad2", "#c89278", "#261e1d", "#3a545c"),
             avatarStyle = 0, theyWantMeetAgain = true,
         ),
     )

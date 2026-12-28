@@ -4,16 +4,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wavey.core.data.SeedEventsData
@@ -44,28 +52,33 @@ fun EventDetailSheetView(
     isSaved: Boolean,
     selectedReaction: AnalogEmojiID?,
     isDark: Boolean,
+    routeDistanceLabel: String? = null,
     onToggleSave: () -> Unit,
     onSelectReaction: (AnalogEmojiID) -> Unit,
     onShowOnMap: () -> Unit,
+    onEditRoute: (() -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .waveyGlassCard(isDark = isDark, cornerRadius = 26.dp, tintOpacity = 0.62f),
+            .waveyGlassCard(isDark = isDark, cornerRadius = 26.dp, tintOpacity = 0.68f),
     ) {
         EventCardTopGalleryView(
             images = SeedEventsData.galleryImages(event),
             stampKind = event.stampKind,
             badgeText = event.seatsLabel,
-            height = 190.dp,
+            height = 186.dp,
             onClose = onClose,
         )
 
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
+            modifier = Modifier
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
@@ -73,10 +86,11 @@ fun EventDetailSheetView(
                     style = WaveyTypography.mono(10f).copy(letterSpacing = 1.sp),
                     color = WaveyPalette.ochre,
                 )
-                Text(event.title, style = WaveyTypography.serif(26f), color = WaveyPalette.primaryText(isDark))
+                Text(event.title, style = WaveyTypography.serif(25f), color = WaveyPalette.primaryText(isDark))
                 Text(event.description, style = WaveyTypography.body(12.5f), color = WaveyPalette.secondaryText(isDark))
             }
 
+            // Location Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -96,18 +110,100 @@ fun EventDetailSheetView(
                 Text("Auf Karte →", style = WaveyTypography.mono(10.5f), color = WaveyPalette.petrol)
             }
 
+            // Outdoor Smart Route Timeline (if event has waypoints or supports outdoor route)
+            if (event.routeWaypoints.isNotEmpty() || (event.supportsOutdoorRoute && onEditRoute != null)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(WaveyPalette.editorialCardSurface(isDark))
+                        .border(1.dp, WaveyPalette.editorialBorder(isDark), RoundedCornerShape(15.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Filled.Route, contentDescription = null, tint = WaveyPalette.editorialAccent(isDark), modifier = Modifier.size(15.dp))
+                        Text(
+                            text = buildString {
+                                append("OUTDOOR-ROUTE")
+                                if (!routeDistanceLabel.isNullOrBlank()) append(" · $routeDistanceLabel")
+                            },
+                            style = WaveyTypography.mono(9.5f),
+                            color = WaveyPalette.editorialAccent(isDark),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (onEditRoute != null) {
+                            Text(
+                                text = if (event.routeWaypoints.isEmpty()) "Route planen" else "Bearbeiten",
+                                style = WaveyTypography.body(11.5f, FontWeight.Bold),
+                                color = WaveyPalette.editorialAccent(isDark),
+                                modifier = Modifier.clickable(onClick = onEditRoute),
+                            )
+                        }
+                    }
+
+                    event.routeWaypoints.forEachIndexed { idx, wp ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (wp.isSpecialSubEvent) WaveyPalette.ochre else if (idx == 0) WaveyPalette.editorialAccent(isDark) else WaveyPalette.sage),
+                            )
+                            Text(wp.timeLabel, style = WaveyTypography.mono(10f), color = WaveyPalette.secondaryText(isDark))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(wp.label, style = WaveyTypography.body(12f, FontWeight.SemiBold), color = WaveyPalette.primaryText(isDark), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (wp.activityNote.isNotBlank()) {
+                                    Text(
+                                        text = if (wp.isSpecialSubEvent) "★ ${wp.activityNote}" else wp.activityNote,
+                                        style = WaveyTypography.body(10.5f),
+                                        color = if (wp.isSpecialSubEvent) WaveyPalette.ochre else WaveyPalette.secondaryText(isDark),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Optional Normal-Event Sub-Schedule Timeline
+            if (event.scheduleItems.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(WaveyPalette.editorialCardSurface(isDark))
+                        .border(1.dp, WaveyPalette.editorialBorder(isDark), RoundedCornerShape(15.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text("ZEITPLAN", style = WaveyTypography.mono(9.5f), color = WaveyPalette.editorialAccent(isDark))
+                    event.scheduleItems.forEach { item ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.timeLabel, style = WaveyTypography.mono(10f), color = WaveyPalette.secondaryText(isDark))
+                            if (item.isSpecialSubEvent) {
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = WaveyPalette.ochre, modifier = Modifier.size(12.dp))
+                            }
+                            Text(
+                                text = item.title,
+                                style = WaveyTypography.body(12f, if (item.isSpecialSubEvent) FontWeight.Bold else FontWeight.Normal),
+                                color = if (item.isSpecialSubEvent) WaveyPalette.ochre else WaveyPalette.primaryText(isDark),
+                            )
+                        }
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("DEINE 2D-REAKTION ZUM EVENT", style = WaveyTypography.mono(9.5f), color = WaveyPalette.secondaryText(isDark))
-                AnalogReactionCapsuleBar(
-                    selected = selectedReaction,
-                    isDark = isDark,
-                    compact = true,
-                    onSelect = onSelectReaction,
-                )
+                AnalogReactionCapsuleBar(selected = selectedReaction, isDark = isDark, compact = true, onSelect = onSelectReaction)
             }
 
             Row(
@@ -120,17 +216,8 @@ fun EventDetailSheetView(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = if (isSaved) Icons.Filled.Check else Icons.Filled.Bookmark,
-                    contentDescription = null,
-                    tint = WaveyPalette.ivory,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = if (isSaved) "Im Kalender gemerkt ✓" else "Termin merken",
-                    style = WaveyTypography.body(13.5f, FontWeight.Bold),
-                    color = WaveyPalette.ivory,
-                )
+                Icon(if (isSaved) Icons.Filled.Check else Icons.Filled.Bookmark, contentDescription = null, tint = WaveyPalette.ivory, modifier = Modifier.size(16.dp))
+                Text(if (isSaved) "Im Kalender gemerkt ✓" else "Termin merken", style = WaveyTypography.body(13.5f, FontWeight.Bold), color = WaveyPalette.ivory)
             }
         }
     }

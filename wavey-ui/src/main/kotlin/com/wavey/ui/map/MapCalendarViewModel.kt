@@ -7,32 +7,35 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.wavey.core.data.SeedEventsData
-import com.wavey.core.discovery.MapPoint
 import com.wavey.core.discovery.Person
 import com.wavey.core.map.CalendarEvent
 import com.wavey.core.map.EventRepository
+import com.wavey.core.map.EventScheduleItem
 import com.wavey.core.map.GeoCoordinate
 import com.wavey.core.map.KiezNeighborhood
 import com.wavey.core.map.MapLayerFilter
 import com.wavey.core.map.MapPlace
 import com.wavey.core.map.PlaceRepository
-import com.wavey.core.map.PredeterminedTheme
+import com.wavey.core.map.RouteWaypoint
 import com.wavey.core.shared.AnalogEmojiID
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 @Stable
 class MapCalendarViewModel(
-    private val placeRepository: PlaceRepository,
+    internal val placeRepository: PlaceRepository,
     internal val eventRepository: EventRepository,
     val referenceDate: LocalDate = LocalDate.now(),
+    internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
     companion object {
         const val TOTAL_CALENDAR_DAYS = 28
-        private val deLocale: Locale = Locale.GERMANY
     }
 
     var places by mutableStateOf(SeedEventsData.places)
@@ -46,16 +49,17 @@ class MapCalendarViewModel(
         ),
     )
 
-    // 3D Map Camera & Filter State
+    // Real Android Google Maps 3D Camera & Filter State
     var is3DTilted by mutableStateOf(true)
-    var cameraFocus by mutableStateOf(MapPoint(50.0, 52.0))
-    var cameraGeoCenter by mutableStateOf(GeoCoordinate(53.5568, 9.9850))
+    var cameraGeoCenter by mutableStateOf(GeoCoordinate(latitude = 53.5568, longitude = 9.9850))
     var cameraDistance by mutableDoubleStateOf(5600.0)
     var cameraTrigger by mutableIntStateOf(0)
 
     var searchOpen by mutableStateOf(false)
     var placeQuery by mutableStateOf("")
     var activePlaceFilterId by mutableStateOf<String?>(null)
+    var focusedGeoLocation by mutableStateOf<ResolvedGeoLocation?>(null)
+    val geoSearchService = GeoLocationSearchService(scope)
     var activeNeighborhoodId by mutableStateOf("all-kiez")
     var activeLayer by mutableStateOf(MapLayerFilter.ALL)
     var filterPopoverOpen by mutableStateOf(false)
@@ -72,18 +76,39 @@ class MapCalendarViewModel(
     var calendarCategory by mutableStateOf("Alle")
     var calendarWeekStart by mutableIntStateOf(0)
 
-    // Event Composer State
+    // Progressive Event Composer + Smart Street Route State
     var composerOpen by mutableStateOf(false)
     var composerDayOffset by mutableIntStateOf(0)
-    var composerThemeId by mutableStateOf(SeedEventsData.themes[0].id)
+    var composerThemeId by mutableStateOf(SeedEventsData.themes.first().id)
+    var composerSelectedThemeIds by mutableStateOf<List<String>>(emptyList())
+    var composerDescription by mutableStateOf("")
     var composerTime by mutableStateOf("19:00")
     var composerPlaceId by mutableStateOf("cafe-neustadt")
+    var composerCustomGeo by mutableStateOf<GeoCoordinate?>(null)
+    var composerCustomLocationName by mutableStateOf<String?>(null)
+    var composerCustomDistanceLabel by mutableStateOf<String?>(null)
+    var composerCustomAreaLabel by mutableStateOf<String?>(null)
     var composerInvitedFriendIds by mutableStateOf<Set<String>>(emptySet())
     var composerIsPublic by mutableStateOf(true)
-    var composerImages by mutableStateOf(SeedEventsData.themes[0].defaultImages)
+    var composerImages by mutableStateOf(SeedEventsData.themes.first().defaultImages)
     var composerCustomPhotosTouched by mutableStateOf(false)
     var composerPhotoPickerOpen by mutableStateOf(false)
     var isPickingLocationOnMap by mutableStateOf(false)
+    var isPickingRouteOnMap by mutableStateOf(false)
+    var composerRouteWaypoints by mutableStateOf<List<RouteWaypoint>>(emptyList())
+    var composerRouteVariations by mutableStateOf<List<SmartRouteVariation>>(emptyList())
+    var selectedRouteVariationId by mutableStateOf("shortest")
+    var isCalculatingSmartRoute by mutableStateOf(false)
+    internal var routeCalculationGeneration by mutableIntStateOf(0)
+    var composerScheduleItems by mutableStateOf<List<EventScheduleItem>>(emptyList())
+    var editingRouteEventId by mutableStateOf<String?>(null)
+
+    private val germanLocale = Locale.GERMANY
+    private val fmtDayHeader = DateTimeFormatter.ofPattern("EE, d. MMM", germanLocale)
+    private val fmtWeekday = DateTimeFormatter.ofPattern("EE", germanLocale)
+    private val fmtShortMonthYear = DateTimeFormatter.ofPattern("MMM yyyy", germanLocale)
+    private val fmtFullMonthYear = DateTimeFormatter.ofPattern("MMMM yyyy", germanLocale)
+    private val fmtGhostDate = DateTimeFormatter.ofPattern("EE, d.", germanLocale)
 
     suspend fun load() {
         runCatching {
@@ -102,7 +127,7 @@ class MapCalendarViewModel(
     }
 
     fun placeById(id: String): MapPlace =
-        places.firstOrNull { it.id == id } ?: places.firstOrNull() ?: SeedEventsData.places[0]
+        places.firstOrNull { it.id == id } ?: places.firstOrNull() ?: SeedEventsData.places.first()
 
     val activePlaceObject: MapPlace?
         get() = activePlaceFilterId?.let { id -> places.firstOrNull { it.id == id } }
@@ -115,9 +140,7 @@ class MapCalendarViewModel(
     fun dateAt(offset: Int): LocalDate = referenceDate.plusDays(offset.toLong())
 
     fun formattedDayHeader(offset: Int): String {
-        val d = dateAt(offset)
-        val fmt = DateTimeFormatter.ofPattern("EE, d. MMM", deLocale)
-        val clean = d.format(fmt).replace("..", ".")
+        val clean = dateAt(offset).format(fmtDayHeader).replace("..", ".")
         val prefix = when (offset) {
             0 -> "Heute · "
             1 -> "Morgen · "
@@ -126,31 +149,18 @@ class MapCalendarViewModel(
         return "$prefix$clean"
     }
 
-    fun compactDateLabel(offset: Int): String {
-        val fmt = DateTimeFormatter.ofPattern("EE, d. MMM", deLocale)
-        return dateAt(offset).format(fmt).replace("..", ".")
-    }
+    fun compactDateLabel(offset: Int): String = dateAt(offset).format(fmtDayHeader).replace("..", ".")
 
-    fun shortWeekdayLabel(offset: Int): String {
-        if (offset == 0) return "HEU"
-        val fmt = DateTimeFormatter.ofPattern("EE", deLocale)
-        return dateAt(offset).format(fmt).replace(".", "").uppercase(deLocale)
-    }
+    fun shortWeekdayLabel(offset: Int): String =
+        if (offset == 0) "HEU" else dateAt(offset).format(fmtWeekday).replace(".", "").uppercase(germanLocale)
 
-    fun shortMonthYearLabel(offset: Int): String {
-        val fmt = DateTimeFormatter.ofPattern("MMM yyyy", deLocale)
-        return dateAt(offset).format(fmt).replace("..", ".").uppercase(deLocale)
-    }
+    fun shortMonthYearLabel(offset: Int): String =
+        dateAt(offset).format(fmtShortMonthYear).replace("..", ".").uppercase(germanLocale)
 
-    fun fullMonthYearLabel(offset: Int): String {
-        val fmt = DateTimeFormatter.ofPattern("MMMM yyyy", deLocale)
-        return dateAt(offset).format(fmt).uppercase(deLocale)
-    }
+    fun fullMonthYearLabel(offset: Int): String =
+        dateAt(offset).format(fmtFullMonthYear).uppercase(germanLocale)
 
-    fun ghostDateBadge(offset: Int): String {
-        val fmt = DateTimeFormatter.ofPattern("EE, d.", deLocale)
-        return dateAt(offset).format(fmt).replace("..", ".")
-    }
+    fun ghostDateBadge(offset: Int): String = dateAt(offset).format(fmtGhostDate).replace("..", ".")
 
     val filteredAllDaysEvents: List<CalendarEvent>
         get() = events
@@ -174,20 +184,19 @@ class MapCalendarViewModel(
             val candidates = filteredAllDaysEvents.filter { it.dayOffset > selectedDayOffset } +
                 filteredAllDaysEvents.filter { it.dayOffset < selectedDayOffset }
             for (ev in candidates) {
-                if (seenPlaces.add(ev.placeId)) {
+                if (ev.placeId !in seenPlaces) {
+                    seenPlaces.add(ev.placeId)
                     result.add(ev)
                 }
             }
             return result
         }
 
-    fun eventsOn(offset: Int): List<CalendarEvent> =
-        filteredAllDaysEvents.filter { it.dayOffset == offset }
+    fun eventsOn(offset: Int): List<CalendarEvent> = filteredAllDaysEvents.filter { it.dayOffset == offset }
 
     val nextAvailableDayWithEvents: Int
         get() = filteredAllDaysEvents.firstOrNull { it.dayOffset > selectedDayOffset }?.dayOffset
-            ?: filteredAllDaysEvents.firstOrNull()?.dayOffset
-            ?: 0
+            ?: filteredAllDaysEvents.firstOrNull()?.dayOffset ?: 0
 
     fun syncCalendarWeekToSelectedDay() {
         calendarWeekStart = maxOf(0, (selectedDayOffset / 7) * 7)
@@ -214,80 +223,17 @@ class MapCalendarViewModel(
 
     val matchingPlaces: List<MapPlace>
         get() {
-            val q = placeQuery.trim().lowercase()
+            val q = placeQuery.trim()
             if (q.isEmpty()) return places
-            return places.filter {
-                it.name.lowercase().contains(q) ||
-                    it.area.lowercase().contains(q) ||
-                    it.typeLabel.lowercase().contains(q)
-            }
+            return places
+                .map { place ->
+                    val s1 = GeoLocationSearchService.similarityScore(q, place.name)
+                    val s2 = GeoLocationSearchService.similarityScore(q, place.area) * 0.92
+                    val s3 = GeoLocationSearchService.similarityScore(q, place.typeLabel) * 0.88
+                    place to maxOf(s1, maxOf(s2, s3))
+                }
+                .filter { it.second >= 0.36 }
+                .sortedByDescending { it.second }
+                .map { it.first }
         }
-
-    fun selectDay(offset: Int) {
-        selectedDayOffset = offset
-        syncCalendarWeekToSelectedDay()
-        eventsOn(offset).firstOrNull()?.let { first ->
-            selectedEventId = first.id
-            val target = placeById(first.placeId)
-            cameraFocus = target.coords
-            cameraGeoCenter = target.geo
-            cameraDistance = 2400.0
-            cameraTrigger += 1
-        }
-    }
-
-    fun selectNeighborhood(kiez: KiezNeighborhood) {
-        activeNeighborhoodId = kiez.id
-        activePlaceFilterId = null
-        focusedMapPersonId = null
-        searchOpen = false
-        cameraFocus = kiez.coords
-        cameraGeoCenter = kiez.geo
-        cameraDistance = kiez.cameraDistance
-        cameraTrigger += 1
-    }
-
-    fun clearPlaceSearch() {
-        placeQuery = ""
-        activePlaceFilterId = null
-        activeNeighborhoodId = "all-kiez"
-        focusedMapPersonId = null
-        searchOpen = false
-        cameraFocus = MapPoint(50.0, 52.0)
-        cameraGeoCenter = GeoCoordinate(53.5568, 9.9850)
-        cameraDistance = 5600.0
-        cameraTrigger += 1
-    }
-
-    fun focusOnPlace(place: MapPlace, event: CalendarEvent? = null) {
-        focusedMapPersonId = null
-        activePlaceFilterId = place.id
-        placeQuery = place.name
-        cameraFocus = place.coords
-        cameraGeoCenter = place.geo
-        cameraDistance = 1550.0
-        cameraTrigger += 1
-        if (event != null) {
-            selectedDayOffset = event.dayOffset
-            syncCalendarWeekToSelectedDay()
-            selectedEventId = event.id
-        }
-        detailEvent = null
-        calendarExpandedTop = false
-    }
-
-    fun focusOnPerson(person: Person) {
-        focusedMapPersonId = person.id
-        cameraFocus = person.mapCoords
-        cameraGeoCenter = SeedEventsData.geoCoordinate(person.mapCoords)
-        cameraDistance = 1650.0
-        cameraTrigger += 1
-        calendarExpandedTop = false
-    }
-
-    val activeComposerTheme: PredeterminedTheme
-        get() = SeedEventsData.themes.firstOrNull { it.id == composerThemeId } ?: SeedEventsData.themes[0]
-
-    val activeComposerPlace: MapPlace
-        get() = placeById(composerPlaceId)
 }

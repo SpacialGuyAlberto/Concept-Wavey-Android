@@ -29,12 +29,13 @@ import com.wavey.ui.discovery.DiscoveryViewModel
 import com.wavey.ui.map.EventComposerModalView
 import com.wavey.ui.map.EventDetailSheetView
 import com.wavey.ui.map.MapCalendarViewModel
+import com.wavey.ui.map.focusOnPlace
+import com.wavey.ui.map.routeDistanceSummary
 import com.wavey.ui.map.selectComposerPlace
 import com.wavey.ui.map.setEventReaction
+import com.wavey.ui.map.startRoutePlanning
+import com.wavey.ui.map.startRoutePlanningForComposer
 import com.wavey.ui.map.submitComposerEvent
-import com.wavey.ui.map.toggleSaved
-import com.wavey.ui.map.selectComposerPlace
-import com.wavey.ui.map.setEventReaction
 import com.wavey.ui.map.toggleSaved
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
@@ -50,7 +51,6 @@ internal fun BoxScope.RootOverlays(
 ) {
     val isDark = router.isDark
 
-    // Floating Glassmorphic Event Detail Overlay
     mapVM.detailEvent?.let { ev ->
         Box(
             modifier = Modifier
@@ -70,6 +70,9 @@ internal fun BoxScope.RootOverlays(
                 isSaved = ev.id in mapVM.savedEventIds,
                 selectedReaction = mapVM.eventReactions[ev.id],
                 isDark = isDark,
+                routeDistanceLabel = if (ev.routeWaypoints.size >= 2) {
+                    mapVM.routeDistanceSummary(ev.routeWaypoints, ev.routeDistanceMeters)
+                } else null,
                 onToggleSave = {
                     val saved = mapVM.toggleSaved(ev)
                     router.showToast(if (saved) "${ev.title} gemerkt" else "${ev.title} entfernt")
@@ -83,14 +86,20 @@ internal fun BoxScope.RootOverlays(
                     mapVM.focusOnPlace(mapVM.placeById(ev.placeId), event = ev)
                     router.activeRoute = AppRoute.MAP
                 },
+                onEditRoute = if (ev.supportsOutdoorRoute) {
+                    {
+                        mapVM.startRoutePlanning(ev)
+                        router.activeRoute = AppRoute.MAP
+                        router.showToast("Tippe Punkte auf der Karte für deine Route")
+                    }
+                } else null,
                 onClose = { mapVM.detailEvent = null },
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             )
         }
     }
 
-    // Floating Glassmorphic Event Composer Overlay
-    if (mapVM.composerOpen && !mapVM.isPickingLocationOnMap) {
+    if (mapVM.composerOpen && !mapVM.isPickingLocationOnMap && !mapVM.isPickingRouteOnMap) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -115,6 +124,10 @@ internal fun BoxScope.RootOverlays(
                     router.activeRoute = AppRoute.MAP
                     mapVM.isPickingLocationOnMap = true
                 },
+                onStartPickingRouteOnMap = {
+                    mapVM.startRoutePlanningForComposer()
+                    router.activeRoute = AppRoute.MAP
+                },
                 onSubmit = {
                     scope.launch {
                         val ev = mapVM.submitComposerEvent()
@@ -127,7 +140,6 @@ internal fun BoxScope.RootOverlays(
         }
     }
 
-    // Toast Banner
     router.toastMessage?.let { toast ->
         Row(
             modifier = Modifier

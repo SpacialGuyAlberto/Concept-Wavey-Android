@@ -25,14 +25,12 @@ import kotlinx.coroutines.launch
 @Stable
 class FriendWaveViewModel(
     val supabaseConfig: FriendWaveSupabaseConfig,
-    private val authService: SupabaseAuthProviding,
+    val authService: SupabaseAuthProviding,
     internal val intelligenceService: FriendWaveIntelligenceProviding,
     internal val voiceEngine: AndroidVoiceEngine,
     internal val scope: CoroutineScope,
 ) {
     var session by mutableStateOf<SupabaseSession?>(authService.currentSession)
-    var isAuthLoading by mutableStateOf(false)
-    var authError by mutableStateOf<String?>(null)
     var authModalOpen by mutableStateOf(false)
 
     // Voice & TTS / STT State
@@ -71,63 +69,10 @@ class FriendWaveViewModel(
             if (it.isAnonymous) "Conectado (Invitado · Supabase)" else "Conectado: ${it.email}"
         } ?: "Friend-Wave Supabase · Modo Libre"
 
-    fun signIn(email: String, password: String, onSuccess: (String) -> Unit) {
-        if (email.isBlank() || password.isBlank()) {
-            authError = "Introduce email y contraseña."
-            return
-        }
-        scope.launch {
-            isAuthLoading = true
-            authError = null
-            runCatching { authService.signInWithPassword(email, password) }
-                .onSuccess { newSession ->
-                    session = newSession
-                    authModalOpen = false
-                    onSuccess("Sesión Supabase iniciada (${newSession.email})")
-                }
-                .onFailure { err ->
-                    authError = err.message ?: "Error al iniciar sesión en Supabase"
-                }
-            isAuthLoading = false
-        }
-    }
-
-    fun signUp(email: String, password: String, fullName: String, onSuccess: (String) -> Unit) {
-        if (email.isBlank() || password.length < 6) {
-            authError = "Usa un email válido y contraseña de al menos 6 caracteres."
-            return
-        }
-        scope.launch {
-            isAuthLoading = true
-            authError = null
-            runCatching { authService.signUp(email, password, fullName.ifBlank { "Wavey Explorer" }) }
-                .onSuccess { newSession ->
-                    session = newSession
-                    authModalOpen = false
-                    onSuccess("Cuenta Friend-Wave creada en Supabase")
-                }
-                .onFailure { err ->
-                    authError = err.message ?: "No se pudo crear la cuenta"
-                }
-            isAuthLoading = false
-        }
-    }
-
-    fun signInAnonymously(onSuccess: (String) -> Unit) {
-        scope.launch {
-            isAuthLoading = true
-            authError = null
-            runCatching { authService.signInAnonymously() }
-                .onSuccess { newSession ->
-                    session = newSession
-                    authModalOpen = false
-                    onSuccess("Sesión invitada activa en Friend-Wave Supabase")
-                }
-                .onFailure { err ->
-                    authError = err.message ?: "Inicio anónimo no disponible"
-                }
-            isAuthLoading = false
-        }
+    /** Synchronizes the session produced by `WaveyAuthViewModel`. */
+    fun applySession(newSession: SupabaseSession?) {
+        session = newSession
+        authModalOpen = false
     }
 
     fun signOut(onDone: () -> Unit) {
@@ -137,8 +82,6 @@ class FriendWaveViewModel(
             onDone()
         }
     }
-
-    // --- Oral Affinity Test (`transcribe_turn` + 12D Vector) ---
 
     fun updateOralAnswer(index: Int, text: String) {
         if (index !in oralAnswers.indices) return
@@ -166,8 +109,6 @@ class FriendWaveViewModel(
             isSubmittingOral = false
         }
     }
-
-    // --- Social Assistant (Gespräch KI), Sync Intent Wave & Safety Shield ---
 
     fun evaluateSafety(rawText: String, language: String = selectedLanguage): SafetyShieldVerdict {
         val verdict = SafetyProtectionVectorGuard.evaluate(rawText, language)

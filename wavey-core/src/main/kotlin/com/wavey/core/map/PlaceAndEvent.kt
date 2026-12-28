@@ -1,7 +1,7 @@
 package com.wavey.core.map
 
-import com.wavey.core.discovery.MapPoint
 import com.wavey.core.shared.FlatStampKind
+import java.util.UUID
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -11,8 +11,35 @@ data class GeoCoordinate(
 ) {
     companion object {
         val hamburgCenter = GeoCoordinate(latitude = 53.5558, longitude = 9.9842)
+
+        /** Converts legacy 0..100 grid coordinates from older Postgres rows into real Hamburg lat/lon. */
+        fun fromLegacyMap(x: Double, y: Double): GeoCoordinate {
+            val lon = 9.9500 + (x / 100.0) * 0.0720
+            val lat = 53.5690 - (y / 100.0) * 0.0290
+            return GeoCoordinate(latitude = lat, longitude = lon)
+        }
     }
 }
+
+/** Ordered waypoint with scheduled arrival time & optional activity/pause note for outdoor/hiking routes. */
+@Serializable
+data class RouteWaypoint(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String,
+    val timeLabel: String,
+    val coordinate: GeoCoordinate,
+    val activityNote: String = "",
+    val isSpecialSubEvent: Boolean = false,
+)
+
+/** Optional timed sub-event / activity item attached to normal (non-map-route) events. */
+@Serializable
+data class EventScheduleItem(
+    val id: String = UUID.randomUUID().toString(),
+    val timeLabel: String,
+    val title: String,
+    val isSpecialSubEvent: Boolean = false,
+)
 
 @Serializable
 data class MapPlace(
@@ -21,7 +48,6 @@ data class MapPlace(
     val area: String,
     val typeLabel: String,
     val distanceLabel: String,
-    val coords: MapPoint,
     val geo: GeoCoordinate = GeoCoordinate.hamburgCenter,
     val stampKind: FlatStampKind,
 )
@@ -29,7 +55,6 @@ data class MapPlace(
 data class KiezNeighborhood(
     val id: String,
     val name: String,
-    val coords: MapPoint,
     val geo: GeoCoordinate,
     val cameraDistance: Double = 2400.0,
 )
@@ -68,7 +93,13 @@ data class PredeterminedTheme(
     val colorHex: String,
     val layer: MapLayerFilter,
     val defaultImages: List<String>,
-)
+) {
+    val supportsOutdoorRoute: Boolean
+        get() = stampKind == FlatStampKind.OUTDOORS ||
+            stampKind == FlatStampKind.HIKING ||
+            stampKind == FlatStampKind.RUNNING ||
+            id == "foto-walk"
+}
 
 @Serializable
 data class CalendarEvent(
@@ -88,4 +119,15 @@ data class CalendarEvent(
     val description: String,
     val isPublic: Boolean = true,
     val createdByUser: Boolean = false,
-)
+    val routeWaypoints: List<RouteWaypoint> = emptyList(),
+    val routeGeometry: List<GeoCoordinate> = emptyList(),
+    val routeDistanceMeters: Double? = null,
+    val scheduleItems: List<EventScheduleItem> = emptyList(),
+) {
+    val supportsOutdoorRoute: Boolean
+        get() = category == "Outdoors" ||
+            stampKind == FlatStampKind.OUTDOORS ||
+            stampKind == FlatStampKind.HIKING ||
+            stampKind == FlatStampKind.RUNNING ||
+            routeWaypoints.isNotEmpty()
+}

@@ -7,9 +7,9 @@ import androidx.compose.runtime.Composable
 import com.wavey.ui.assistant.FriendWaveViewModel
 import com.wavey.ui.assistant.OralAffinityTestModalView
 import com.wavey.ui.assistant.SafetyShieldAlertModalView
-import com.wavey.ui.assistant.SupabaseAuthModalView
 import com.wavey.ui.assistant.VoiceImpulseModalView
 import com.wavey.ui.assistant.WaveyVoiceSelectorModalView
+import com.wavey.ui.auth.WaveyAuthView
 import com.wavey.ui.discovery.DiscoveryViewModel
 import com.wavey.ui.discovery.IdentityStampBreakdownModalView
 import com.wavey.ui.discovery.TopMatchModalView
@@ -116,11 +116,15 @@ internal fun RootBottomSheets(
 
     if (friendWaveVM.authModalOpen) {
         Sheet(onDismiss = { friendWaveVM.authModalOpen = false }) {
-            SupabaseAuthModalView(
-                friendWaveVM = friendWaveVM,
-                isDark = isDark,
-                onToast = { router.showToast(it) },
-                onClose = { friendWaveVM.authModalOpen = false },
+            WaveyAuthView(
+                authService = friendWaveVM.authService,
+                onAuthenticated = { session ->
+                    friendWaveVM.applySession(session)
+                    router.showToast("Angemeldet als ${session.email}")
+                },
+                onContinueAsGuest = {
+                    friendWaveVM.authModalOpen = false
+                },
             )
         }
     }

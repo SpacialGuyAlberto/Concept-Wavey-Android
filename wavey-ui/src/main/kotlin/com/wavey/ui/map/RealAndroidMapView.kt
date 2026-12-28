@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.JointType
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.RoundCap
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.ComposeMapColorScheme
 import com.google.maps.android.compose.GoogleMap
@@ -34,11 +36,12 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapType
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerComposable
+import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberMarkerState
-import com.wavey.core.data.SeedEventsData
 import com.wavey.core.discovery.Person
 import com.wavey.core.map.CalendarEvent
+import com.wavey.core.map.GeoCoordinate
 import com.wavey.core.map.MapPlace
 import com.wavey.ui.designsystem.WaveyFlatStampView
 import com.wavey.ui.navigation.WaveyDebugLog
@@ -52,8 +55,8 @@ private val InitialHamburgLatLng = LatLng(53.5498, 9.9850)
 
 /**
  * Real Android Google Map (Maps Compose) centered on Hamburg Kiez with 3D building tilt,
- * dark/light theme synchronization, DU resonance zone, nearby people pins, ghost day pins,
- * and active day flat stamp pins — matching RealIOSMapView.swift 1:1.
+ * single continuous solid street-following route polyline, route waypoint pins, live draft
+ * location pinning, searched geo pin, and 2D flat stamp pins — 1:1 with RealIOSMapView.swift.
  */
 @Composable
 fun RealAndroidMapView(
@@ -65,6 +68,7 @@ fun RealAndroidMapView(
     onSelectEvent: (CalendarEvent, MapPlace) -> Unit,
     onSelectGhostEvent: (CalendarEvent, MapPlace) -> Unit,
     onTapPerson: (Person) -> Unit,
+    onTapMapCoordinate: (GeoCoordinate) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val displayedPeople = remember(mapVM.showNearbyPeople, nearbyPeople, focusedPerson) {
@@ -82,6 +86,10 @@ fun RealAndroidMapView(
             .bearing(350f)
             .tilt(52f)
             .build()
+    }
+
+    LaunchedEffect(mapVM.selectedEventId) {
+        mapVM.ensureStreetGeometryLoadedForSelectedEvent()
     }
 
     LaunchedEffect(mapVM.cameraTrigger, mapVM.is3DTilted) {
@@ -107,14 +115,8 @@ fun RealAndroidMapView(
     }
 
     val mapProperties = remember {
-        MapProperties(
-            mapType = MapType.NORMAL,
-            isBuildingEnabled = true,
-            isTrafficEnabled = false,
-            isIndoorEnabled = false,
-        )
+        MapProperties(mapType = MapType.NORMAL, isBuildingEnabled = true, isTrafficEnabled = false, isIndoorEnabled = false)
     }
-
     val mapUiSettings = remember {
         MapUiSettings(
             compassEnabled = false,
@@ -129,12 +131,15 @@ fun RealAndroidMapView(
         )
     }
 
-        GoogleMap(
+    GoogleMap(
         modifier = modifier.fillMaxSize(),
         cameraPositionState = cameraPositionState,
         properties = mapProperties,
         uiSettings = mapUiSettings,
         mapColorScheme = if (isDark) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
+        onMapClick = { latLng ->
+            onTapMapCoordinate(GeoCoordinate(latLng.latitude, latLng.longitude))
+        },
         onMapLoaded = {
             WaveyDebugLog.i("Map", "GoogleMap loaded (isDark=$isDark, places=${mapVM.places.size}, events=${mapVM.eventsOnSelectedDay.size})")
         },
@@ -150,133 +155,106 @@ fun RealAndroidMapView(
             )
         }
 
-        // DU (Current User) Marker
-        MarkerComposable(
-            keys = arrayOf<Any>("du", isDark),
-            state = rememberMarkerState(position = DuLatLng),
-            anchor = Offset(0.5f, 0.5f),
-            zIndex = 3f,
-            onClick = {
-                onTapDu()
-                true
-            },
-        ) {
-            DuUserMarkerView()
+        // Single Unified Continuous Solid Street-Following Route Polyline
+        val routeCoords = mapVM.activeDisplayedStreetCoordinates
+        if (routeCoords.size >= 2) {
+            Polyline(
+                points = routeCoords.map { LatLng(it.latitude, it.longitude) },
+                color = if (isDark) Color.fromHex("#58D5BE") else WaveyPalette.sage,
+                width = 14f,
+                startCap = RoundCap(),
+                endCap = RoundCap(),
+                jointType = JointType.ROUND,
+                zIndex = 3.5f,
+            )
         }
 
-        // Nearby Community People Pins
-        displayedPeople.forEach { person ->
-            val pGeo = SeedEventsData.geoCoordinate(person.mapCoords)
-            val pLatLng = LatLng(pGeo.latitude, pGeo.longitude)
-            val isFocused = focusedPerson?.id == person.id
+        // Active Route Waypoints (START, #2, ZIEL + optional ★ Sub-Event highlight)
+        val waypoints = mapVM.activeDisplayedRoute
+        waypoints.forEachIndexed { idx, wp ->
             MarkerComposable(
-                keys = arrayOf<Any>("person", person.id, isFocused, isDark),
-                state = rememberMarkerState(key = person.id, position = pLatLng),
+                keys = arrayOf<Any>("wp", wp.id, idx, wp.timeLabel, wp.activityNote, wp.isSpecialSubEvent, isDark),
+                state = rememberMarkerState(key = "wp-${wp.id}", position = LatLng(wp.coordinate.latitude, wp.coordinate.longitude)),
                 anchor = Offset(0.5f, 1.0f),
-                zIndex = if (isFocused) 4f else 2f,
-                onClick = {
-                    onTapPerson(person)
-                    true
-                },
+                zIndex = 6f,
             ) {
-                NearbyPersonPinView(person = person, isFocused = isFocused, isDark = isDark)
+                RouteWaypointPinView(waypoint = wp, index = idx, totalCount = waypoints.size, isDark = isDark)
             }
         }
 
-        // Ghost Day Event Pins
-        mapVM.ghostDayEvents.forEach { ev ->
-            val place = mapVM.placeById(ev.placeId)
-            val coord = LatLng(place.geo.latitude, place.geo.longitude)
+        // Live Draft Location Pin when picking a custom coordinate on the map
+        if (mapVM.composerOpen && mapVM.isPickingLocationOnMap) {
+            val draftGeo = mapVM.composerCustomGeo ?: mapVM.activeComposerPlace.geo
             MarkerComposable(
-                keys = arrayOf<Any>("ghost", ev.id, ev.dayOffset, isDark),
-                state = rememberMarkerState(key = "ghost-${ev.id}", position = coord),
+                keys = arrayOf<Any>("draft", draftGeo.latitude, draftGeo.longitude, mapVM.activeComposerLocationTitle, isDark),
+                state = rememberMarkerState(key = "draft-pin", position = LatLng(draftGeo.latitude, draftGeo.longitude)),
                 anchor = Offset(0.5f, 1.0f),
-                zIndex = 1f,
-                onClick = {
-                    onSelectGhostEvent(ev, place)
-                    true
-                },
+                zIndex = 7f,
             ) {
-                GhostEventPinView(
-                    event = ev,
-                    dateBadge = mapVM.ghostDateBadge(ev.dayOffset),
+                DraftLocationPinView(
+                    title = mapVM.activeComposerLocationTitle,
+                    stampKind = mapVM.activeComposerTheme.stampKind,
                     isDark = isDark,
                 )
             }
         }
 
+        // Searched Geographical Location Pin
+        mapVM.focusedGeoLocation?.let { geoLoc ->
+            MarkerComposable(
+                keys = arrayOf<Any>("geo", geoLoc.id, isDark),
+                state = rememberMarkerState(key = "geo-${geoLoc.id}", position = LatLng(geoLoc.coordinate.latitude, geoLoc.coordinate.longitude)),
+                anchor = Offset(0.5f, 1.0f),
+                zIndex = 6.5f,
+            ) {
+                SearchedGeoPinView(location = geoLoc, isDark = isDark)
+            }
+        }
+
+        // DU Marker
+        MarkerComposable(
+            keys = arrayOf<Any>("du", isDark),
+            state = rememberMarkerState(position = DuLatLng),
+            anchor = Offset(0.5f, 0.5f),
+            zIndex = 3f,
+            onClick = { onTapDu(); true },
+        ) { DuUserMarkerView() }
+
+        // Nearby Community People Pins (using native GeoCoordinate directly)
+        displayedPeople.forEach { person ->
+            val isFocused = focusedPerson?.id == person.id
+            MarkerComposable(
+                keys = arrayOf<Any>("person", person.id, isFocused, isDark),
+                state = rememberMarkerState(key = person.id, position = LatLng(person.geo.latitude, person.geo.longitude)),
+                anchor = Offset(0.5f, 1.0f),
+                zIndex = if (isFocused) 4f else 2f,
+                onClick = { onTapPerson(person); true },
+            ) { NearbyPersonPinView(person = person, isFocused = isFocused, isDark = isDark) }
+        }
+
+        // Ghost Day Event Pins
+        mapVM.ghostDayEvents.forEach { ev ->
+            val place = mapVM.placeById(ev.placeId)
+            MarkerComposable(
+                keys = arrayOf<Any>("ghost", ev.id, ev.dayOffset, isDark),
+                state = rememberMarkerState(key = "ghost-${ev.id}", position = LatLng(place.geo.latitude, place.geo.longitude)),
+                anchor = Offset(0.5f, 1.0f),
+                zIndex = 1f,
+                onClick = { onSelectGhostEvent(ev, place); true },
+            ) { GhostEventPinView(event = ev, dateBadge = mapVM.ghostDateBadge(ev.dayOffset), isDark = isDark) }
+        }
+
         // Active Day Event Pins
         mapVM.eventsOnSelectedDay.forEach { ev ->
             val place = mapVM.placeById(ev.placeId)
-            val coord = LatLng(place.geo.latitude, place.geo.longitude)
             val isSelected = ev.id == mapVM.selectedEventId
             MarkerComposable(
                 keys = arrayOf<Any>("event", ev.id, isSelected, isDark),
-                state = rememberMarkerState(key = "event-${ev.id}", position = coord),
+                state = rememberMarkerState(key = "event-${ev.id}", position = LatLng(place.geo.latitude, place.geo.longitude)),
                 anchor = Offset(0.5f, 1.0f),
                 zIndex = if (isSelected) 5f else 2.5f,
-                onClick = {
-                    onSelectEvent(ev, place)
-                    true
-                },
-            ) {
-                ActiveEventPinView(event = ev, place = place, isSelected = isSelected, isDark = isDark)
-            }
+                onClick = { onSelectEvent(ev, place); true },
+            ) { ActiveEventPinView(event = ev, place = place, isSelected = isSelected, isDark = isDark) }
         }
     }
-}
-
-@Composable
-private fun DuUserMarkerView() {
-    Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(WaveyPalette.petrol.copy(alpha = 0.28f)),
-        )
-        Box(
-            modifier = Modifier
-                .size(29.dp)
-                .shadow(5.dp, CircleShape)
-                .clip(CircleShape)
-                .background(WaveyPalette.petrol)
-                .border(2.dp, WaveyPalette.ivory, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("DU", style = WaveyTypography.mono(9.5f), color = WaveyPalette.ivory)
-        }
-    }
-}
-
-@Composable
-private fun GhostEventPinView(
-    event: CalendarEvent,
-    dateBadge: String,
-    isDark: Boolean,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        WaveyFlatStampView(
-            kind = event.stampKind,
-            size = 28.dp,
-            modifier = Modifier
-                .alpha(0.88f)
-                .border(1.dp, WaveyPalette.ivory.copy(alpha = 0.55f), CircleShape),
-        )
-        Text(
-            text = dateBadge,
-            style = WaveyTypography.mono(8.5f),
-            color = if (isDark) WaveyPalette.ivory.copy(alpha = 0.88f) else Color.fromHex("#221B18"),
-            modifier = Modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(if (isDark) Color.fromHex("#121A1D").copy(alpha = 0.78f) else Color.fromHex("#FAF6F0").copy(alpha = 0.85f))
-                .padding(horizontal = 5.dp, vertical = 1.5.dp),
-        )
-        Box(modifier = Modifier.width(1.5.dp).height(8.dp).background(WaveyPalette.ivory.copy(alpha = 0.45f)))
-    }
-}
-
-private fun distanceToZoom(distanceMeters: Double): Float {
-    val clamped = distanceMeters.coerceIn(400.0, 20_000.0)
-    return (16.2 - ln(clamped / 800.0) / ln(2.0)).toFloat().coerceIn(11.5f, 18.5f)
 }

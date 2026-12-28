@@ -32,7 +32,8 @@ import com.wavey.ui.hub.HubView
 import com.wavey.ui.map.Map3DView
 import com.wavey.ui.map.MapCalendarViewModel
 import com.wavey.ui.map.createSpontanEvent
-import com.wavey.ui.map.openComposer
+import com.wavey.ui.map.focusOnPerson
+import com.wavey.ui.map.focusOnPlace
 import com.wavey.ui.map.openComposer
 import com.wavey.ui.meetings.AcceptedMeetingsView
 import com.wavey.ui.meetings.MeetingsViewModel
@@ -122,7 +123,6 @@ fun WaveyRootView(
                 mapVM.selectedEventId = action.eventId
                 action.placeId?.let { pid ->
                     val targetPlace = mapVM.placeById(pid)
-                    mapVM.cameraFocus = targetPlace.coords
                     mapVM.cameraGeoCenter = targetPlace.geo
                     mapVM.cameraDistance = 1950.0
                     mapVM.cameraTrigger += 1

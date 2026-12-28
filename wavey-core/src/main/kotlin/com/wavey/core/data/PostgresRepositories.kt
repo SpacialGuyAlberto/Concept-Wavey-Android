@@ -1,7 +1,6 @@
 package com.wavey.core.data
 
 import com.wavey.core.discovery.IdentityVerification
-import com.wavey.core.discovery.MapPoint
 import com.wavey.core.discovery.Person
 import com.wavey.core.discovery.PersonRepository
 import com.wavey.core.discovery.PersonalityVector
@@ -49,7 +48,7 @@ class PostgresWaveyRepository(
                 moodLabel = row.moodLabel, moodAffinityNote = row.moodAffinityNote,
                 photoURL = row.photoUrl, distanceMeters = row.distanceMeters,
                 distanceLabel = distLabel, activeStatus = row.activeStatus,
-                mapCoords = MapPoint(row.mapX, row.mapY),
+                geo = GeoCoordinate.fromLegacyMap(row.mapX, row.mapY),
                 paletteHexes = row.paletteColors, avatarStyle = row.avatarStyle,
                 theyWantMeetAgain = row.theyWantMeetAgain,
             )
@@ -111,15 +110,14 @@ class PostgresWaveyRepository(
             deserializer = ListSerializer(PlaceRow.serializer()),
         )
         rows.map { row ->
-            val pt = MapPoint(row.mapX, row.mapY)
             val geo = if (row.latitude != null && row.longitude != null) {
                 GeoCoordinate(row.latitude, row.longitude)
             } else {
-                SeedEventsData.geoCoordinate(pt)
+                GeoCoordinate.fromLegacyMap(row.mapX, row.mapY)
             }
             MapPlace(
                 id = row.id, name = row.name, area = row.area, typeLabel = row.typeLabel,
-                distanceLabel = row.distanceLabel, coords = pt, geo = geo,
+                distanceLabel = row.distanceLabel, geo = geo,
                 stampKind = FlatStampKind.fromRaw(row.stampKind),
             )
         }
@@ -128,7 +126,9 @@ class PostgresWaveyRepository(
     override suspend fun createPlace(place: MapPlace): MapPlace {
         val row = PlaceRow(
             id = place.id, name = place.name, area = place.area, typeLabel = place.typeLabel,
-            distanceLabel = place.distanceLabel, mapX = place.coords.x, mapY = place.coords.y,
+            distanceLabel = place.distanceLabel,
+            mapX = ((place.geo.longitude - 9.9500) / 0.0720 * 100.0).coerceIn(0.0, 100.0),
+            mapY = ((53.5690 - place.geo.latitude) / 0.0290 * 100.0).coerceIn(0.0, 100.0),
             latitude = place.geo.latitude, longitude = place.geo.longitude,
             stampKind = place.stampKind.rawValue,
         )
