@@ -36,9 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,8 +81,17 @@ internal fun ComposerOptionalScheduleSection(
                     .background(theme.subtleSurface)
                     .border(1.dp, theme.modalBorder, CircleShape)
                     .clickable { expanded = true },
-            ) { Icon(Icons.Filled.Add, contentDescription = "Programmpunkt", tint = theme.accent, modifier = Modifier.size(20.dp).rotate(rotation)) }
-        } else {
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = "Programmpunkt",
+                    tint = theme.accent,
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation },
+                )
+            }
+        }
+
+        ComposerSmoothAccordion(visible = expanded) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -208,8 +217,8 @@ internal fun ComposerFriendsSection(
 ) {
     val theme = WaveyPalette.editorial(isDark)
     var railOpen by remember { mutableStateOf(false) }
-    val rotation by animateFloatAsState(if (railOpen) 45f else 0f, label = "friendsPlus")
     val invitedList = remember(people, mapVM.composerInvitedFriendIds) { people.filter { it.id in mapVM.composerInvitedFriendIds } }
+    val inlineFriends = remember(people) { people.take(5) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ComposerSectionHeaderRow(
@@ -219,53 +228,54 @@ internal fun ComposerFriendsSection(
             isDark = isDark,
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(theme.subtleSurface)
-                    .border(1.dp, theme.modalBorder, CircleShape)
-                    .clickable { railOpen = !railOpen },
-            ) { Icon(Icons.Filled.Add, contentDescription = "Freunde einladen", tint = theme.accent, modifier = Modifier.size(20.dp).rotate(rotation)) }
-
-            if (railOpen) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.weight(1f)) {
-                    people.take(5).forEach { person ->
-                        val selected = person.id in mapVM.composerInvitedFriendIds
+        CascadingPlusRail(
+            isOpen = railOpen,
+            onToggle = { railOpen = !railOpen },
+            itemCount = inlineFriends.size,
+            accentColor = theme.accent,
+            subtleBgColor = theme.subtleSurface,
+            activeBgColor = theme.accentSoftBg,
+            borderColor = theme.modalBorder,
+            collapsedSummary = if (invitedList.isNotEmpty()) {
+                {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), modifier = Modifier.clickable { railOpen = true }) {
+                        invitedList.take(5).forEach { person ->
+                            Box(modifier = Modifier.clip(CircleShape).border(1.5.dp, theme.modalBackground, CircleShape)) {
+                                ProfileAvatarView(person = person, size = 34.dp, isDark = isDark)
+                            }
+                        }
+                    }
+                }
+            } else null,
+            itemContent = { index ->
+                val person = inlineFriends[index]
+                val selected = person.id in mapVM.composerInvitedFriendIds
+                Box(
+                    contentAlignment = Alignment.BottomEnd,
+                    modifier = Modifier
+                        .elasticSelectionScale(selected)
+                        .clip(CircleShape)
+                        .clickable {
+                            mapVM.composerInvitedFriendIds = if (selected) mapVM.composerInvitedFriendIds - person.id else mapVM.composerInvitedFriendIds + person.id
+                        },
+                ) {
+                    Box(modifier = Modifier.clip(CircleShape).border(if (selected) 2.dp else 1.5.dp, if (selected) theme.accent else theme.modalBackground, CircleShape)) {
+                        ProfileAvatarView(person = person, size = 36.dp, isDark = isDark)
+                    }
+                    if (selected) {
                         Box(
-                            contentAlignment = Alignment.BottomEnd,
-                            modifier = Modifier.clip(CircleShape).clickable {
-                                mapVM.composerInvitedFriendIds = if (selected) mapVM.composerInvitedFriendIds - person.id else mapVM.composerInvitedFriendIds + person.id
-                            },
-                        ) {
-                            Box(modifier = Modifier.clip(CircleShape).border(if (selected) 2.dp else 1.5.dp, if (selected) theme.accent else theme.modalBackground, CircleShape)) {
-                                ProfileAvatarView(person = person, size = 36.dp, isDark = isDark)
-                            }
-                            if (selected) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.size(14.dp).clip(CircleShape).background(theme.accentSolid).border(1.5.dp, theme.modalBackground, CircleShape),
-                                ) { Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(9.dp)) }
-                            }
-                        }
-                    }
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(36.dp).clip(CircleShape).background(theme.subtleSurface).border(1.dp, theme.modalBorder, CircleShape).clickable(onClick = onOpenAllFriends),
-                    ) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Alle Freunde", tint = theme.primaryText, modifier = Modifier.size(17.dp)) }
-                }
-            } else if (invitedList.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), modifier = Modifier.clickable { railOpen = true }) {
-                    invitedList.take(5).forEach { person ->
-                        Box(modifier = Modifier.clip(CircleShape).border(1.5.dp, theme.modalBackground, CircleShape)) {
-                            ProfileAvatarView(person = person, size = 34.dp, isDark = isDark)
-                        }
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(14.dp).clip(CircleShape).background(theme.accentSolid).border(1.5.dp, theme.modalBackground, CircleShape),
+                        ) { Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(9.dp)) }
                     }
                 }
-            }
-        }
+            },
+            moreButtonContent = {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(theme.subtleSurface).border(1.dp, theme.modalBorder, CircleShape).clickable(onClick = onOpenAllFriends),
+                ) { Icon(Icons.Filled.MoreHoriz, contentDescription = "Alle Freunde", tint = theme.primaryText, modifier = Modifier.size(17.dp)) }
+            },
+        )
     }
 }

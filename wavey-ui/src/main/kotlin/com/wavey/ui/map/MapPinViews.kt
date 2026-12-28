@@ -98,6 +98,7 @@ internal fun ActiveEventPinView(event: CalendarEvent, place: MapPlace, isSelecte
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (isSelected) {
+                PublishedPinRadarHalo(color = eventColor, baseSize = 40.dp)
                 Box(modifier = Modifier.size(50.dp).clip(CircleShape).background(eventColor.copy(alpha = 0.28f)))
             }
             WaveyFlatStampView(

@@ -1,5 +1,11 @@
 package com.wavey.ui.map
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +26,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -160,6 +167,16 @@ internal fun MiniRouteStripCanvas(
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "miniRouteFlow")
+    val dashPhase by infiniteTransition.animateFloat(
+        initialValue = 36f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "miniRouteDashPhase",
+    )
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -220,10 +237,11 @@ internal fun MiniRouteStripCanvas(
             }
 
             drawPath(routePath, color = accentColor.copy(alpha = 0.24f), style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(routePath, color = accentColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(
                 routePath,
-                color = accentColor,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)),
+                color = Color(0xFFFFFEFA).copy(alpha = 0.88f),
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 22f), phase = dashPhase)),
             )
 
             val ringBg = if (isDark) Color(0xFF101718) else Color(0xFFFFFEFA)

@@ -3,11 +3,6 @@ package com.wavey.ui.map
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,6 +81,7 @@ fun EventComposerModalView(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .recedeOnSubModal(isSubModalActive = allThemesOpen || allFriendsOpen)
             .shadow(20.dp, RoundedCornerShape(34.dp))
             .clip(RoundedCornerShape(34.dp))
             .background(theme.modalBackground)
@@ -109,11 +105,11 @@ fun EventComposerModalView(
                 onClose = onClose,
             )
 
-            AnimatedVisibility(visible = timeDrawerOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            ComposerSmoothAccordion(visible = timeDrawerOpen) {
                 ComposerTimeDrawer(mapVM = mapVM, isDark = isDark, onTimePicked = { timeDrawerOpen = false })
             }
 
-            AnimatedVisibility(visible = photoBarOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            ComposerSmoothAccordion(visible = photoBarOpen) {
                 ComposerPhotoActionBar(
                     isDark = isDark,
                     onToggleLibrary = { mapVM.composerPhotoPickerOpen = !mapVM.composerPhotoPickerOpen },
@@ -126,7 +122,7 @@ fun EventComposerModalView(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (mapVM.composerPhotoPickerOpen) {
+                ComposerSmoothAccordion(visible = mapVM.composerPhotoPickerOpen) {
                     CuratedPhotoPickerDrawer(mapVM = mapVM, isDark = isDark)
                 }
 

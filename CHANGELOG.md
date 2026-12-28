@@ -4,6 +4,32 @@ All notable product, UX, visual, and data-model changes are documented here so f
 
 ---
 
+## [2026-12-28] — Event Creator Micro-Animations System (Jetpack Compose & SwiftUI Parity)
+
+### 1. Cascading `+` Rail with Halo Pulse & Deferred Unmount (`CascadingPlusRail` + `StaggeredCascadeSlot`)
+- Applied to inline progressive selectors (**`THEMA WÄHLEN`** and **`FREUNDE EINLADEN`**) in `EventModalAnimations.swift` (iOS) and `EventModalAnimations.kt` (Android):
+  - **Halo wave pulse**: every tap on `+` fires a `420ms` circular wave scaling `0.85 → 1.80` while fading opacity to `0`.
+  - **Elastic `+` rotation**: `0° → 135°` bouncy spring rotation.
+  - **Bidirectional stagger with deferred unmount**: items fan out forward (`index * 36ms`, spring from `x: -52`, `scale: 0.38`, `rotation: -14°`, `alpha: 0`) and retract in reverse (`(totalSlots - 1 - index) * 24ms`, `175ms`) while staying mounted until `(itemCount * 24ms) + 190ms`.
+
+### 2. 3D Depth Recede on Sub-Modals & Staggered Picker Rows (`recedeOnSubModal` + `StaggeredDialogRow`)
+- Opening either centered `⋯` picker modal (full themes or searchable friends) recedes the rear Event Composer modal smoothly to `scale: 0.962`, `opacity: 0.78`.
+- Picker rows animate in vertically staggered (`index * 22ms`, `translationY: 18 → 0`, `alpha: 0 → 1`).
+
+### 3. Morphological Modal Lifecycle (`EventModalMotionState` + `EventCreatorMorphContainer`)
+- Distinguishes three motion states with zero ViewModel/domain changes:
+  - **`OPEN`**: enters from bottom anchor `(0.5, 0.95)` scaling `0.86 → 1.0` with spring vertical lift.
+  - **`DRAFT_PILL` (✕ / backdrop tap)**: morphs downward toward `(0.5, 0.96)` (`scale: 0.32`, `offsetY: +42%`) into a floating reopenable Draft Pill (`Entwurf · …`).
+  - **`PUBLISHED_PIN` (Publish CTA)**: contracts toward the map center `(0.5, 0.44)` (`scale: 0.22`, `offsetY: -10%`) where the published map pin emits continuous radar waves.
+
+### 4. Continuous & Tactile Micro-Animations
+- **Smooth accordions**: spring vertical expand/collapse for the time drawer, photo actions bar, description editor, and optional schedule editor.
+- **Elastic selection scale**: `1.0 ↔ 1.06` spring bounce on selectable theme stamps and friend avatars (`elasticSelectionScale`).
+- **Animated route direction flow**: continuous `1200ms` linear dash flow (`36 → 0`, dash `[10, 22]`) over dynamic outdoor route mini-strips (`MiniRouteStripCanvas` / `AnimatedMiniRouteFlowStrip`).
+- **Published Pin Radar Halo (`PublishedPinRadarHalo`)**: `1650ms` linear repeating circular wave (`0.8 → 2.35`, `opacity: 0.85 → 0`) behind selected/published event pins on the map.
+
+---
+
 ## [2026-12-28] — Smart Map Routing, Geographical Search, Progressive Event Composer & Architecture Cleanup
 
 ### 1. Progressive-Disclosure Event Composer (Redesigned Modal)

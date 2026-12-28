@@ -62,29 +62,31 @@ internal fun AllThemesPickerDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState()),
             ) {
-                SeedEventsData.themes.forEach { item ->
+                SeedEventsData.themes.forEachIndexed { index, item ->
                     val active = item.id in mapVM.composerSelectedThemeIds
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (active) theme.accentSoftBg else Color.Transparent)
-                            .clickable { mapVM.toggleComposerTheme(item) }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                            WaveyFlatStampView(kind = item.stampKind, size = 28.dp)
-                            Column {
-                                Text(item.label, style = WaveyTypography.body(13f, FontWeight.SemiBold), color = theme.primaryText)
-                                if (item.supportsOutdoorRoute) {
-                                    Text("Mit Karten-Routenplaner", style = WaveyTypography.body(10f, FontWeight.Medium), color = theme.accent)
+                    StaggeredDialogRow(index = index) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (active) theme.accentSoftBg else Color.Transparent)
+                                .clickable { mapVM.toggleComposerTheme(item) }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                                WaveyFlatStampView(kind = item.stampKind, size = 28.dp)
+                                Column {
+                                    Text(item.label, style = WaveyTypography.body(13f, FontWeight.SemiBold), color = theme.primaryText)
+                                    if (item.supportsOutdoorRoute) {
+                                        Text("Mit Karten-Routenplaner", style = WaveyTypography.body(10f, FontWeight.Medium), color = theme.accent)
+                                    }
                                 }
                             }
-                        }
-                        if (active) {
-                            Icon(Icons.Filled.Check, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+                            if (active) {
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -164,29 +166,31 @@ internal fun AllFriendsPickerDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
             ) {
-                filtered.forEach { person ->
+                filtered.forEachIndexed { index, person ->
                     val invited = person.id in mapVM.composerInvitedFriendIds
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (invited) theme.accentSoftBg else Color.Transparent)
-                            .clickable {
-                                mapVM.composerInvitedFriendIds = if (invited) mapVM.composerInvitedFriendIds - person.id else mapVM.composerInvitedFriendIds + person.id
+                    StaggeredDialogRow(index = index) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (invited) theme.accentSoftBg else Color.Transparent)
+                                .clickable {
+                                    mapVM.composerInvitedFriendIds = if (invited) mapVM.composerInvitedFriendIds - person.id else mapVM.composerInvitedFriendIds + person.id
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ProfileAvatarView(person = person, size = 32.dp, isDark = isDark)
+                                Column {
+                                    Text(person.name, style = WaveyTypography.body(13f, FontWeight.SemiBold), color = theme.primaryText)
+                                    Text(person.area, style = WaveyTypography.body(10.5f), color = theme.secondaryText)
+                                }
                             }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ProfileAvatarView(person = person, size = 32.dp, isDark = isDark)
-                            Column {
-                                Text(person.name, style = WaveyTypography.body(13f, FontWeight.SemiBold), color = theme.primaryText)
-                                Text(person.area, style = WaveyTypography.body(10.5f), color = theme.secondaryText)
+                            if (invited) {
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
                             }
-                        }
-                        if (invited) {
-                            Icon(Icons.Filled.Check, contentDescription = null, tint = theme.accent, modifier = Modifier.size(16.dp))
                         }
                     }
                 }

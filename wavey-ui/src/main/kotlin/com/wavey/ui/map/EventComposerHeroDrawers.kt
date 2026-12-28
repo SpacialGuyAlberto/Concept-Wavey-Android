@@ -1,5 +1,8 @@
 package com.wavey.ui.map
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,12 +32,13 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +64,11 @@ internal fun EventComposerCoverHero(
     val theme = WaveyPalette.editorial(isDark)
     val pillBg = if (isDark) Color(0xFF10181A).copy(alpha = 0.88f) else Color(0xFFFFFEFA).copy(alpha = 0.94f)
     val selectedTheme = mapVM.primaryComposerTheme
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (timeDrawerOpen) 180f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+        label = "timeChevronRotation",
+    )
 
     Box(modifier = Modifier.fillMaxWidth().height(190.dp)) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
@@ -104,7 +113,7 @@ internal fun EventComposerCoverHero(
                 imageVector = Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,
                 tint = theme.secondaryText,
-                modifier = Modifier.size(15.dp).rotate(if (timeDrawerOpen) 180f else 0f),
+                modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = chevronRotation },
             )
         }
 
