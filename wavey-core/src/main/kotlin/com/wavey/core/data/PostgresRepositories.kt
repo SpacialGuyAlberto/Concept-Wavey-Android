@@ -4,6 +4,8 @@ import com.wavey.core.discovery.IdentityVerification
 import com.wavey.core.discovery.Person
 import com.wavey.core.discovery.PersonRepository
 import com.wavey.core.discovery.PersonalityVector
+import com.wavey.core.friendwave.AvatarStorageProviding
+import com.wavey.core.friendwave.SupabaseAuthProviding
 import com.wavey.core.map.CalendarEvent
 import com.wavey.core.map.EventRepository
 import com.wavey.core.map.GeoCoordinate
@@ -26,6 +28,8 @@ import kotlinx.serialization.builtins.ListSerializer
 class PostgresWaveyRepository(
     private val client: PostgRESTTransport,
     private val fallback: InMemoryDataStore = InMemoryDataStore(),
+    private val authService: SupabaseAuthProviding? = null,
+    private val avatarStorage: AvatarStorageProviding? = null,
 ) : PersonRepository, PlaceRepository, EventRepository, MeetingRepository, ProfileRepository {
 
     override suspend fun fetchPeople(): List<Person> = runCatching {
@@ -215,10 +219,56 @@ class PostgresWaveyRepository(
         return fallback.markMeetingVideoVerified(meetingId)
     }
 
-    override suspend fun fetchCurrentUserProfile(): UserProfile = fallback.fetchCurrentUserProfile()
+    override suspend fun fetchCurrentUserProfile(): UserProfile {
+        val session = authService?.currentSession
+        val uid = session?.userId?.takeIf { it.isNotBlank() }
+        if (uid != null) {
+            val remote = runCatching {
+                client.get(
+                    path = "wavey_profiles",
+                    query = listOf("auth_user_id" to "eq.$uid", "limit" to "1"),
+                    deserializer = ListSerializer(ProfileRow.serializer()),
+                ).firstOrNull()
+            }.getOrNull()
+            if (remote != null) {
+                return fallback.updateCurrentUserProfile(remote.toUserProfile(uid))
+            }
+        }
+        return fallback.fetchCurrentUserProfile()
+    }
+
+    override suspend fun updateCurrentUserProfile(profile: UserProfile): UserProfile {
+        val uid = authService?.currentSession?.userId?.takeIf { it.isNotBlank() }
+        if (uid != null) {
+            val rowId = if (profile.id.startsWith("user_")) profile.id else "user_$uid"
+            client.upsert(
+                path = "wavey_profiles",
+                body = profile.toUpsertRow(uid, rowId),
+                serializer = ProfileUpsertRow.serializer(),
+                deserializer = ListSerializer(ProfileRow.serializer()),
+                onConflict = "auth_user_id",
+            )
+            return fallback.updateCurrentUserProfile(profile.copy(id = rowId))
+        }
+        return fallback.updateCurrentUserProfile(profile)
+    }
+
+    override suspend fun uploadCurrentUserAvatar(bytes: ByteArray, contentType: String): String {
+        val uid = authService?.currentSession?.userId?.takeIf { it.isNotBlank() }
+        val storage = avatarStorage
+        if (uid != null && storage != null) {
+            val publicUrl = storage.uploadAvatar(userId = uid, bytes = bytes, contentType = contentType)
+            val current = fetchCurrentUserProfile()
+            updateCurrentUserProfile(current.copy(photoURL = publicUrl))
+            return publicUrl
+        }
+        return fallback.uploadCurrentUserAvatar(bytes, contentType)
+    }
+
     override suspend fun fetchCurrentUserVector(): PersonalityVector = fallback.fetchCurrentUserVector()
     override suspend fun updateCurrentUserVector(vector: PersonalityVector) {
-        savePersonalityVector(vector, profileId = "luis")
+        val uid = authService?.currentSession?.userId?.takeIf { it.isNotBlank() }
+        savePersonalityVector(vector, profileId = if (uid != null) "user_$uid" else "luis")
         fallback.updateCurrentUserVector(vector)
     }
     override suspend fun fetchKiezMedals(): List<KiezMedal> = fallback.fetchKiezMedals()

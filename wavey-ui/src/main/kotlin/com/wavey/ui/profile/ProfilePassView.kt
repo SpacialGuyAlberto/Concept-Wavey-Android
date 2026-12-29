@@ -1,5 +1,8 @@
 package com.wavey.ui.profile
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -25,9 +29,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -36,6 +42,7 @@ import com.wavey.ui.designsystem.ProfileAvatarView
 import com.wavey.ui.navigation.AppRouterViewModel
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfilePassView(
@@ -43,10 +50,31 @@ fun ProfilePassView(
     profileVM: ProfileHubViewModel,
     signedInEmail: String? = null,
     onSignOut: (() -> Unit)? = null,
+    onDeleteAccount: (suspend () -> Result<Unit>)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isDark = router.isDark
     val profile = profileVM.profile
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val jpegBytes = AvatarImageCompressor.compressToJpeg(context, uri)
+            if (jpegBytes == null) {
+                router.showToast("Bild konnte nicht geladen werden")
+                return@launch
+            }
+            profileVM.uploadProfileAvatar(jpegBytes, "image/jpeg") { result ->
+                result.onSuccess {
+                    router.showToast("Profilbild in Supabase Storage gespeichert")
+                }.onFailure { err ->
+                    router.showToast(err.message ?: "Upload fehlgeschlagen")
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -71,8 +99,9 @@ fun ProfilePassView(
 
             Surface(
                 onClick = {
-                    profileVM.cycleProfilePhoto()
-                    router.showToast("Profilbild aktualisiert")
+                    if (!profileVM.isUploadingAvatar) {
+                        avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
                 },
                 shape = RoundedCornerShape(10.dp),
                 color = WaveyPalette.cardSurface(isDark),
@@ -80,12 +109,20 @@ fun ProfilePassView(
                 modifier = Modifier.size(38.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Profilbild ändern",
-                        tint = WaveyPalette.primaryText(isDark),
-                        modifier = Modifier.size(18.dp),
-                    )
+                    if (profileVM.isUploadingAvatar) {
+                        CircularProgressIndicator(
+                            color = WaveyPalette.accentLabel(isDark),
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Profilbild ändern",
+                            tint = WaveyPalette.primaryText(isDark),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 
@@ -108,6 +145,7 @@ fun ProfilePassView(
             isDark = isDark,
             signedInEmail = signedInEmail,
             onSignOut = onSignOut,
+            onDeleteAccount = onDeleteAccount,
         )
     }
 }
@@ -151,8 +189,9 @@ private fun PublicProfileCard(
                         style = WaveyTypography.body(14f, FontWeight.SemiBold),
                         color = WaveyPalette.accentLabel(isDark),
                         modifier = Modifier.clickable {
-                            if (profileVM.savePublicProfile()) {
-                                router.showToast("Profil gespeichert")
+                            profileVM.savePublicProfile { res ->
+                                res.onSuccess { router.showToast("Profil gespeichert") }
+                                    .onFailure { router.showToast("Lokal gespeichert (Offline)") }
                             }
                         },
                     )

@@ -23,4 +23,7 @@ data class UserProfile(
     val photoURL: String?,
     val paletteHexes: List<String>,
     val verifiedCount: Int = 22,
+    val preferredLanguage: String = "Deutsch",
+    val isAdultVerified: Boolean = true,
+    val privacyAcceptedAt: String? = null,
 )

@@ -12,6 +12,7 @@ import com.wavey.core.friendwave.SupabaseAuthProviding
 import com.wavey.core.friendwave.SupabaseAuthService
 import com.wavey.core.friendwave.SupabaseSession
 import com.wavey.ui.navigation.WaveyDebugLog
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,13 +27,19 @@ data class WaveyAuthUiState(
     val stage: AuthStage = AuthStage.ACCOUNT,
     val mode: AuthMode = AuthMode.LOGIN,
     val name: String = "",
+    val ageText: String = "",
     val email: String = "",
     val password: String = "",
+    val isAdultConfirmed: Boolean = false,
+    val hasAcceptedPrivacy: Boolean = false,
     val passwordVisible: Boolean = false,
     val isLoading: Boolean = false,
     val nameError: String? = null,
+    val ageError: String? = null,
     val emailError: String? = null,
     val passwordError: String? = null,
+    val adultConsentError: String? = null,
+    val privacyConsentError: String? = null,
     val errorMessage: String? = null,
     val notice: String? = null,
     val authenticatedSession: SupabaseSession? = null,
@@ -71,8 +78,11 @@ class WaveyAuthViewModel(
                 password = "",
                 passwordVisible = false,
                 nameError = null,
+                ageError = null,
                 emailError = null,
                 passwordError = null,
+                adultConsentError = null,
+                privacyConsentError = null,
                 errorMessage = null,
                 notice = null,
             )
@@ -81,6 +91,15 @@ class WaveyAuthViewModel(
 
     fun onNameChange(value: String) =
         update { it.copy(name = value, nameError = null, errorMessage = null, notice = null) }
+
+    fun onAgeChange(value: String) =
+        update { it.copy(ageText = value.filter(Char::isDigit).take(2), ageError = null, errorMessage = null, notice = null) }
+
+    fun onToggleAdultConfirmed() =
+        update { it.copy(isAdultConfirmed = !it.isAdultConfirmed, adultConsentError = null, errorMessage = null) }
+
+    fun onTogglePrivacyAccepted() =
+        update { it.copy(hasAcceptedPrivacy = !it.hasAcceptedPrivacy, privacyConsentError = null, errorMessage = null) }
 
     fun onEmailChange(value: String) =
         update { it.copy(email = value, emailError = null, errorMessage = null, notice = null) }
@@ -94,13 +113,24 @@ class WaveyAuthViewModel(
         val state = uiState
         if (state.isLoading) return
 
-        val result = AuthFormValidator.validate(state.mode, state.name, state.email, state.password)
+        val result = AuthFormValidator.validate(
+            mode = state.mode,
+            name = state.name,
+            email = state.email,
+            password = state.password,
+            ageText = state.ageText,
+            isAdultConfirmed = state.isAdultConfirmed,
+            hasAcceptedPrivacy = state.hasAcceptedPrivacy,
+        )
         if (!result.isValid) {
             update {
                 it.copy(
                     nameError = result.nameError,
+                    ageError = result.ageError,
                     emailError = result.emailError,
                     passwordError = result.passwordError,
+                    adultConsentError = result.adultConsentError,
+                    privacyConsentError = result.privacyConsentError,
                     errorMessage = null,
                     notice = null,
                 )
@@ -109,6 +139,7 @@ class WaveyAuthViewModel(
         }
 
         val cleanName = state.name.trim()
+        val parsedAge = AuthFormValidator.parseValidAge(state.ageText) ?: 18
         val cleanEmail = state.email.trim()
         val password = state.password
 
@@ -117,7 +148,7 @@ class WaveyAuthViewModel(
         scope.launch {
             when (state.mode) {
                 AuthMode.LOGIN -> handleSignIn(cleanEmail, password)
-                AuthMode.REGISTER -> handleSignUp(cleanName, cleanEmail, password)
+                AuthMode.REGISTER -> handleSignUp(cleanName, parsedAge, cleanEmail, password)
                 AuthMode.RESET -> handlePasswordReset(cleanEmail)
             }
         }
@@ -149,9 +180,18 @@ class WaveyAuthViewModel(
             }
     }
 
-    private suspend fun handleSignUp(name: String, email: String, password: String) {
-        WaveyDebugLog.i("Auth", "Registering $email via Supabase...")
-        runCatching { authService.signUp(email, password, fullName = name) }
+    private suspend fun handleSignUp(name: String, age: Int, email: String, password: String) {
+        WaveyDebugLog.i("Auth", "Registering $email (18+ verified, age=$age) via Supabase...")
+        val acceptedIso = Instant.now().toString()
+        runCatching {
+            authService.signUp(
+                email = email,
+                password = password,
+                fullName = name,
+                age = age,
+                privacyAcceptedAtIso = acceptedIso,
+            )
+        }
             .onSuccess { session ->
                 WaveyDebugLog.i("Auth", "Sign-up immediate session userId=${session.userId}")
                 update {

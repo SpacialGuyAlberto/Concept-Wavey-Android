@@ -49,6 +49,7 @@ fun WaveyRootView(
     initialRoute: AppRoute = AppRoute.HOME,
     signedInEmail: String? = null,
     onSignOut: (() -> Unit)? = null,
+    onDeleteAccount: (suspend () -> Result<Unit>)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -182,6 +183,7 @@ fun WaveyRootView(
                         profileVM = profileVM,
                         signedInEmail = signedInEmail,
                         onSignOut = onSignOut,
+                        onDeleteAccount = onDeleteAccount,
                     )
 
                     AppRoute.TREFFEN -> AcceptedMeetingsView(

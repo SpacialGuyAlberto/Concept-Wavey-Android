@@ -105,6 +105,17 @@ class InMemoryDataStore :
     // ProfileRepository
     override suspend fun fetchCurrentUserProfile(): UserProfile = mutex.withLock { currentUserProfile }
 
+    override suspend fun updateCurrentUserProfile(profile: UserProfile): UserProfile = mutex.withLock {
+        currentUserProfile = profile
+        profile
+    }
+
+    override suspend fun uploadCurrentUserAvatar(bytes: ByteArray, contentType: String): String = mutex.withLock {
+        val localUrl = "local://avatar_${System.currentTimeMillis()}"
+        currentUserProfile = currentUserProfile.copy(photoURL = localUrl)
+        localUrl
+    }
+
     override suspend fun fetchCurrentUserVector(): PersonalityVector = mutex.withLock { currentUserVector }
 
     override suspend fun updateCurrentUserVector(vector: PersonalityVector) {

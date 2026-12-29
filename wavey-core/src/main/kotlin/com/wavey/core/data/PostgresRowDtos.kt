@@ -29,6 +29,29 @@ internal data class ProfileRow(
     @SerialName("palette_colors") val paletteColors: List<String> = emptyList(),
     @SerialName("avatar_style") val avatarStyle: Int = 0,
     @SerialName("they_want_meet_again") val theyWantMeetAgain: Boolean = false,
+    @SerialName("auth_user_id") val authUserId: String? = null,
+    @SerialName("is_adult_verified") val isAdultVerified: Boolean = true,
+    @SerialName("privacy_accepted_at") val privacyAcceptedAt: String? = null,
+    @SerialName("preferred_language") val preferredLanguage: String = "Deutsch",
+)
+
+@Serializable
+internal data class ProfileUpsertRow(
+    val id: String,
+    @SerialName("auth_user_id") val authUserId: String,
+    val name: String,
+    val age: Int,
+    @SerialName("role_title") val roleTitle: String,
+    @SerialName("member_code") val memberCode: String,
+    val bio: String,
+    val area: String = "Nürnberg",
+    val spot: String = "Gostenhof",
+    @SerialName("kiez_spot") val kiezSpot: String = "Gostenhof · Nürnberg",
+    @SerialName("photo_url") val photoUrl: String? = null,
+    @SerialName("palette_colors") val paletteColors: List<String> = listOf("#1C4852", "#D99B43"),
+    @SerialName("is_adult_verified") val isAdultVerified: Boolean = true,
+    @SerialName("privacy_accepted_at") val privacyAcceptedAt: String? = null,
+    @SerialName("preferred_language") val preferredLanguage: String = "Deutsch",
 )
 
 @Serializable
@@ -107,3 +130,34 @@ internal data class MeetingRow(
 internal data class VideoVerifiedPatch(
     @SerialName("video_verified") val videoVerified: Boolean,
 )
+
+internal fun ProfileRow.toUserProfile(uid: String): com.wavey.core.profile.UserProfile =
+    com.wavey.core.profile.UserProfile(
+        id = id,
+        name = name,
+        age = age.coerceIn(18, 99),
+        role = roleTitle ?: "Wavey Mitglied",
+        memberCode = memberCode ?: "WVY-${uid.take(6).uppercase()}",
+        bio = bio.orEmpty(),
+        photoURL = photoUrl,
+        paletteHexes = paletteColors.ifEmpty { listOf("#1C4852", "#D99B43") },
+        preferredLanguage = preferredLanguage,
+        isAdultVerified = isAdultVerified,
+        privacyAcceptedAt = privacyAcceptedAt,
+    )
+
+internal fun com.wavey.core.profile.UserProfile.toUpsertRow(uid: String, rowId: String): ProfileUpsertRow =
+    ProfileUpsertRow(
+        id = rowId,
+        authUserId = uid,
+        name = name.trim().ifEmpty { "Wavey" },
+        age = age.coerceIn(18, 99),
+        roleTitle = role.trim(),
+        memberCode = memberCode.ifBlank { "WVY-${uid.take(6).uppercase()}" },
+        bio = bio.trim(),
+        photoUrl = photoURL,
+        paletteColors = paletteHexes.ifEmpty { listOf("#1C4852", "#D99B43") },
+        isAdultVerified = isAdultVerified,
+        privacyAcceptedAt = privacyAcceptedAt,
+        preferredLanguage = preferredLanguage,
+    )

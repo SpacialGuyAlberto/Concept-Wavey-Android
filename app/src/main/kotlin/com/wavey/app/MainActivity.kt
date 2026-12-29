@@ -80,6 +80,14 @@ class MainActivity : ComponentActivity() {
                                 hasEnteredApp = false
                             }
                         },
+                        onDeleteAccount = {
+                            runCatching {
+                                WaveyDebugLog.i("Auth", "Deleting account permanently via Supabase Edge Function...")
+                                container.authService.deleteAccount()
+                                authenticatedEmail = null
+                                hasEnteredApp = false
+                            }
+                        },
                     )
                 }
             }

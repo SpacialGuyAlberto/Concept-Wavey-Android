@@ -3,6 +3,7 @@ package com.wavey.ui.profile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.wavey.ui.navigation.AppRouterViewModel
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun ProfileSettingsCard(
@@ -40,9 +44,15 @@ internal fun ProfileSettingsCard(
     isDark: Boolean,
     signedInEmail: String? = null,
     onSignOut: (() -> Unit)? = null,
+    onDeleteAccount: (suspend () -> Result<Unit>)? = null,
 ) {
+    val scope = rememberCoroutineScope()
     var languageExpanded by remember { mutableStateOf(false) }
     var appearanceExpanded by remember { mutableStateOf(false) }
+    var activeLegalDoc by remember { mutableStateOf<WaveyLegalDocumentKind?>(null) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var isDeletingAccount by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -53,12 +63,7 @@ internal fun ProfileSettingsCard(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(
-            text = "Einstellungen",
-            style = WaveyTypography.body(16f, FontWeight.SemiBold),
-            color = WaveyPalette.primaryText(isDark),
-        )
-
+        Text("Einstellungen", style = WaveyTypography.body(16f, FontWeight.SemiBold), color = WaveyPalette.primaryText(isDark))
         HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.7f))
 
         SettingsDropdownRow(
@@ -100,16 +105,8 @@ internal fun ProfileSettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Konto",
-                        style = WaveyTypography.body(15f),
-                        color = WaveyPalette.primaryText(isDark),
-                    )
-                    Text(
-                        text = signedInEmail ?: "Gastmodus",
-                        style = WaveyTypography.body(12.5f),
-                        color = WaveyPalette.secondaryText(isDark),
-                    )
+                    Text("Konto", style = WaveyTypography.body(15f), color = WaveyPalette.primaryText(isDark))
+                    Text(signedInEmail ?: "Gastmodus", style = WaveyTypography.body(12.5f), color = WaveyPalette.secondaryText(isDark))
                 }
                 Surface(
                     onClick = onSignOut,
@@ -125,7 +122,70 @@ internal fun ProfileSettingsCard(
                     )
                 }
             }
+
+            if (signedInEmail != null && onDeleteAccount != null) {
+                HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.55f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            deleteError = null
+                            showDeleteDialog = true
+                        }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Konto endgültig löschen", style = WaveyTypography.body(14.5f, FontWeight.SemiBold), color = WaveyPalette.terracotta)
+                        Text("Entfernt Konto, Profil & Fotos dauerhaft (Art. 17 DSGVO)", style = WaveyTypography.body(12f), color = WaveyPalette.secondaryText(isDark))
+                    }
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = WaveyPalette.terracotta, modifier = Modifier.size(18.dp))
+                }
+            }
         }
+
+        HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.55f))
+        LegalLinkRow(title = "Impressum", isDark = isDark) { activeLegalDoc = WaveyLegalDocumentKind.IMPRESSUM }
+        LegalLinkRow(title = "Datenschutzerklärung (DSGVO)", isDark = isDark) { activeLegalDoc = WaveyLegalDocumentKind.PRIVACY_DSGVO }
+    }
+
+    activeLegalDoc?.let { kind ->
+        LegalDocumentDialog(kind = kind, isDark = isDark, onDismiss = { activeLegalDoc = null })
+    }
+
+    if (showDeleteDialog && onDeleteAccount != null) {
+        AccountDeletionDialog(
+            isDark = isDark,
+            isDeleting = isDeletingAccount,
+            errorMessage = deleteError,
+            onConfirmDelete = {
+                isDeletingAccount = true
+                deleteError = null
+                scope.launch {
+                    val result = onDeleteAccount()
+                    isDeletingAccount = false
+                    result.onSuccess {
+                        showDeleteDialog = false
+                    }.onFailure { err ->
+                        deleteError = err.message ?: "Konto konnte nicht gelöscht werden."
+                    }
+                }
+            },
+            onDismiss = { showDeleteDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun LegalLinkRow(title: String, isDark: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = WaveyTypography.body(14.5f), color = WaveyPalette.primaryText(isDark))
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = WaveyPalette.secondaryText(isDark), modifier = Modifier.size(18.dp))
     }
 }
 
@@ -145,12 +205,7 @@ private fun SettingsDropdownRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            style = WaveyTypography.body(15f),
-            color = WaveyPalette.primaryText(isDark),
-        )
-
+        Text(label, style = WaveyTypography.body(15f), color = WaveyPalette.primaryText(isDark))
         Box {
             Surface(
                 onClick = onToggle,
@@ -163,20 +218,10 @@ private fun SettingsDropdownRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = selectedValue,
-                        style = WaveyTypography.body(14f),
-                        color = WaveyPalette.primaryText(isDark),
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = WaveyPalette.secondaryText(isDark),
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Text(selectedValue, style = WaveyTypography.body(14f), color = WaveyPalette.primaryText(isDark))
+                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = WaveyPalette.secondaryText(isDark), modifier = Modifier.size(16.dp))
                 }
             }
-
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismiss,
@@ -184,13 +229,7 @@ private fun SettingsDropdownRow(
             ) {
                 options.forEach { option ->
                     DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option,
-                                style = WaveyTypography.body(14f),
-                                color = WaveyPalette.primaryText(isDark),
-                            )
-                        },
+                        text = { Text(option, style = WaveyTypography.body(14f), color = WaveyPalette.primaryText(isDark)) },
                         onClick = { onSelect(option) },
                     )
                 }

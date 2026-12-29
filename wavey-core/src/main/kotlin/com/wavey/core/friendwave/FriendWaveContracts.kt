@@ -7,10 +7,17 @@ interface SupabaseAuthProviding {
     val currentSession: SupabaseSession?
     val activeAccessToken: String?
     suspend fun signInWithPassword(email: String, password: String): SupabaseSession
-    suspend fun signUp(email: String, password: String, fullName: String): SupabaseSession
+    suspend fun signUp(
+        email: String,
+        password: String,
+        fullName: String,
+        age: Int = 18,
+        privacyAcceptedAtIso: String? = null,
+    ): SupabaseSession
     suspend fun resetPasswordForEmail(email: String)
     suspend fun signInAnonymously(): SupabaseSession
     suspend fun signOut()
+    suspend fun deleteAccount()
 }
 
 interface FriendWaveIntelligenceProviding {

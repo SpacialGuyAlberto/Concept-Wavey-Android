@@ -61,6 +61,14 @@ interface PostgRESTTransport {
         deserializer: DeserializationStrategy<Response>,
     ): Response
 
+    suspend fun <Body, Response> upsert(
+        path: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+        deserializer: DeserializationStrategy<Response>,
+        onConflict: String? = null,
+    ): Response
+
     suspend fun <Body> patch(
         path: String,
         query: List<Pair<String, String>>,
@@ -107,6 +115,27 @@ class PostgresPostgRESTClient(
         val conn = openConnection(path, "POST", emptyList())
         try {
             conn.setRequestProperty("Prefer", "return=representation")
+            conn.doOutput = true
+            val payload = json.encodeToString(serializer, body)
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val responseText = readValidatedResponse(conn)
+            json.decodeFromString(deserializer, responseText)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override suspend fun <Body, Response> upsert(
+        path: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+        deserializer: DeserializationStrategy<Response>,
+        onConflict: String?,
+    ): Response = withContext(Dispatchers.IO) {
+        val query = if (onConflict.isNullOrBlank()) emptyList() else listOf("on_conflict" to onConflict)
+        val conn = openConnection(path, "POST", query)
+        try {
+            conn.setRequestProperty("Prefer", "resolution=merge-duplicates,return=representation")
             conn.doOutput = true
             val payload = json.encodeToString(serializer, body)
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }

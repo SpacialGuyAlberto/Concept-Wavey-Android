@@ -57,7 +57,13 @@ class SupabaseAuthService(
             parseSession(response, fallbackEmail = cleanEmail).also { _session = it }
         }
 
-    override suspend fun signUp(email: String, password: String, fullName: String): SupabaseSession =
+    override suspend fun signUp(
+        email: String,
+        password: String,
+        fullName: String,
+        age: Int,
+        privacyAcceptedAtIso: String?,
+    ): SupabaseSession =
         withContext(Dispatchers.IO) {
             val cleanEmail = email.trim()
             val payload = buildJsonObject {
@@ -67,6 +73,11 @@ class SupabaseAuthService(
                     "data",
                     buildJsonObject {
                         put("full_name", fullName.trim())
+                        put("age", age.coerceIn(18, 99))
+                        put("is_adult_verified", age >= 18)
+                        if (!privacyAcceptedAtIso.isNullOrBlank()) {
+                            put("privacy_accepted_at", privacyAcceptedAtIso)
+                        }
                     },
                 )
             }.toString()
@@ -97,6 +108,37 @@ class SupabaseAuthService(
                 requestAuth("logout", "{}", bearer = token)
             }
         }
+        Unit
+    }
+
+    override suspend fun deleteAccount() = withContext(Dispatchers.IO) {
+        val token = _session?.accessToken
+            ?: throw DatabaseClientError.HttpError(401, "Bitte melde dich zuerst an, um dein Konto zu löschen.")
+        val base = config.projectUrl.trimEnd('/')
+        val url = URL("$base/functions/v1/delete-account")
+        val conn = (url.openConnection() as? HttpURLConnection)
+            ?: throw DatabaseClientError.InvalidResponse
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 8000
+            conn.readTimeout = 15000
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("apikey", config.apiKey)
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.doOutput = true
+            conn.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw DatabaseClientError.HttpError(code, friendlyAuthError(body, code))
+            }
+        } finally {
+            conn.disconnect()
+        }
+        // Clear local session immediately after server-side deletion
+        _session = null
         Unit
     }
 

@@ -27,13 +27,14 @@ class ProfileHubViewModel(
     var profile by mutableStateOf(SeedPeopleData.luisProfile)
     var vector by mutableStateOf(SeedPeopleData.luisVector)
     var medals by mutableStateOf(SeedPeopleData.kiezMedals)
-
     var kineticKm by mutableDoubleStateOf(1.6)
     var hatchedCapsules by mutableIntStateOf(2)
     var visibilityBoostMin by mutableIntStateOf(60)
 
     // Public profile inline editing state
     var isEditingPublicProfile by mutableStateOf(false)
+    var isSavingProfile by mutableStateOf(false)
+    var isUploadingAvatar by mutableStateOf(false)
     var draftName by mutableStateOf(SeedPeopleData.luisProfile.name)
     var draftAge by mutableStateOf(SeedPeopleData.luisProfile.age.toString())
     var draftRole by mutableStateOf(SeedPeopleData.luisProfile.role)
@@ -65,6 +66,9 @@ class ProfileHubViewModel(
             medals = SeedPeopleData.kiezMedals
         }
         syncDraftFromProfile()
+        if (profile.preferredLanguage in supportedLanguages) {
+            selectedLanguage = profile.preferredLanguage
+        }
     }
 
     val portraitSummary: String
@@ -80,28 +84,72 @@ class ProfileHubViewModel(
         isEditingPublicProfile = false
     }
 
-    fun savePublicProfile(): Boolean {
+    fun savePublicProfile(onCompleted: ((Result<Unit>) -> Unit)? = null): Boolean {
         val trimmedName = draftName.trim().ifEmpty { profile.name }
         val parsedAge = draftAge.trim().toIntOrNull()?.coerceIn(18, 99) ?: profile.age
         val trimmedRole = draftRole.trim().ifEmpty { profile.role }
         val trimmedBio = draftBio.trim().ifEmpty { profile.bio }
 
-        profile = profile.copy(
+        val updated = profile.copy(
             name = trimmedName,
             age = parsedAge,
             role = trimmedRole,
             bio = trimmedBio,
+            preferredLanguage = selectedLanguage,
         )
+        profile = updated
         syncDraftFromProfile()
         isEditingPublicProfile = false
-        WaveyDebugLog.i("Profile", "Saved profile: name=${profile.name}, age=${profile.age}, role=${profile.role}")
+        isSavingProfile = true
+        scope.launch {
+            val res = runCatching {
+                val persisted = profileRepository.updateCurrentUserProfile(updated)
+                profile = persisted
+                syncDraftFromProfile()
+            }
+            isSavingProfile = false
+            res.onSuccess {
+                WaveyDebugLog.i("Profile", "Persisted profile in Supabase: name=${profile.name}, age=${profile.age}")
+            }.onFailure { err ->
+                WaveyDebugLog.w("Profile", "Profile sync warning: ${err.message}")
+            }
+            onCompleted?.invoke(res)
+        }
         return true
     }
 
     fun selectLanguage(language: String) {
         if (language in supportedLanguages) {
             selectedLanguage = language
+            val updated = profile.copy(preferredLanguage = language)
+            profile = updated
+            scope.launch {
+                runCatching { profileRepository.updateCurrentUserProfile(updated) }
+            }
             WaveyDebugLog.d("Profile", "Language changed -> $language")
+        }
+    }
+
+    fun uploadProfileAvatar(
+        bytes: ByteArray,
+        contentType: String = "image/jpeg",
+        onCompleted: (Result<String>) -> Unit,
+    ) {
+        if (isUploadingAvatar) return
+        isUploadingAvatar = true
+        scope.launch {
+            val res = runCatching {
+                val url = profileRepository.uploadCurrentUserAvatar(bytes, contentType)
+                profile = profile.copy(photoURL = url)
+                url
+            }
+            isUploadingAvatar = false
+            res.onSuccess { url ->
+                WaveyDebugLog.i("Profile", "Uploaded avatar to Supabase Storage -> $url")
+            }.onFailure { err ->
+                WaveyDebugLog.w("Profile", "Avatar upload failed: ${err.message}")
+            }
+            onCompleted(res)
         }
     }
 

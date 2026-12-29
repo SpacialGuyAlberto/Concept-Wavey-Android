@@ -7,11 +7,13 @@ import com.wavey.core.data.PostgresWaveyRepository
 import com.wavey.core.discovery.PersonRepository
 import com.wavey.core.discovery.ResonanceCalculating
 import com.wavey.core.discovery.ResonanceCalculator
+import com.wavey.core.friendwave.AvatarStorageProviding
 import com.wavey.core.friendwave.FriendWaveIntelligenceProviding
 import com.wavey.core.friendwave.FriendWaveSupabaseConfig
 import com.wavey.core.friendwave.FriendWaveSupabaseService
 import com.wavey.core.friendwave.SupabaseAuthProviding
 import com.wavey.core.friendwave.SupabaseAuthService
+import com.wavey.core.friendwave.SupabaseStorageService
 import com.wavey.core.map.EventRepository
 import com.wavey.core.map.PlaceRepository
 import com.wavey.core.meetings.MeetingRepository
@@ -39,6 +41,7 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
     val searchIntentParser: SearchIntentParsing = SearchIntentParser()
     val supabaseConfig: FriendWaveSupabaseConfig
     val authService: SupabaseAuthProviding
+    val avatarStorage: AvatarStorageProviding
     val friendWaveService: FriendWaveIntelligenceProviding
 
     init {
@@ -57,6 +60,10 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
         supabaseConfig.validateBootSafety()
 
         authService = SupabaseAuthService(config = supabaseConfig)
+        avatarStorage = SupabaseStorageService(
+            config = supabaseConfig,
+            authService = authService,
+        )
         friendWaveService = FriendWaveSupabaseService(
             config = supabaseConfig,
             authService = authService,
@@ -87,7 +94,11 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
                     accessTokenProvider = { authService.activeAccessToken },
                 )
                 val client = PostgresPostgRESTClient(config = config)
-                val repo = PostgresWaveyRepository(client = client)
+                val repo = PostgresWaveyRepository(
+                    client = client,
+                    authService = authService,
+                    avatarStorage = avatarStorage,
+                )
                 personRepository = repo
                 placeRepository = repo
                 eventRepository = repo
