@@ -65,3 +65,11 @@ Abre la carpeta `Concept-Wavey-Android` en **Android Studio** y ejecuta la confi
 ```bash
 adb shell am start -n com.wavey.app/.MainActivity --es screen auth
 ```
+
+## Comandos operativos y documentación
+
+- **Guía completa de comandos** (Supabase CLI, migraciones, Edge Functions, Android, iOS, tests, dependencias y monitoreo): ver [`COMMANDS.md`](COMMANDS.md).
+- **Documentos de arquitectura**:
+  - [`docs/ARCHITECTURE_SOCIAL_GRAPH_AND_SAFETY.md`](docs/ARCHITECTURE_SOCIAL_GRAPH_AND_SAFETY.md) — Grafo social (`friendships`), QR de invitación, `FREUNDE EINLADEN` real, bloquear y reportar.
+  - [`docs/ARCHITECTURE_VECTOR_NN_VOICE_PLAN.md`](docs/ARCHITECTURE_VECTOR_NN_VOICE_PLAN.md) — Vectorización, red neuronal y voz.
+  - [`docs/GENERAL_ARCHITECTURE_ROADMAP.md`](docs/GENERAL_ARCHITECTURE_ROADMAP.md) — Roadmap general por versiones.
