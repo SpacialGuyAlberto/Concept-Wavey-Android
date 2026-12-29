@@ -1,8 +1,6 @@
-
 -- ============================================================================
 -- 1. Amistades / "Wellen" (una sola fila por par de usuarios)
 -- ============================================================================
-
 CREATE TABLE IF NOT EXISTS public.friendships (
     id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     requester_auth_id    UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -46,7 +44,6 @@ CREATE TABLE IF NOT EXISTS public.invite_tokens (
 CREATE INDEX IF NOT EXISTS idx_invite_tokens_inviter
     ON public.invite_tokens (inviter_auth_id, expires_at DESC);
 
-
 -- ============================================================================
 -- 3. Bloqueos entre usuarios (efecto bilateral en visibilidad)
 -- ============================================================================
@@ -62,7 +59,6 @@ CREATE TABLE IF NOT EXISTS public.user_blocks (
 
 CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked
     ON public.user_blocks (blocked_auth_id);
-
 
 -- ============================================================================
 -- 4. Reportes de seguridad / abuso (App Store 1.2 & Play Store UGC)
@@ -91,5 +87,3 @@ CREATE TABLE IF NOT EXISTS public.user_reports (
 
 CREATE INDEX IF NOT EXISTS idx_user_reports_reporter
     ON public.user_reports (reporter_auth_id, created_at DESC);
-
-

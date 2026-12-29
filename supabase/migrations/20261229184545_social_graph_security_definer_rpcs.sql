@@ -11,7 +11,6 @@ AS $$
 $$;
 
 -- 1. Enviar "Welle" (promueve a 'accepted' si la otra persona ya te envió una)
--- 1. Enviar "Welle" (promueve a 'accepted' si la otra persona ya te envió una)
 CREATE OR REPLACE FUNCTION public.send_wave(p_target_profile_id TEXT)
 RETURNS public.friendships
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
@@ -123,14 +122,13 @@ BEGIN
 END;
 $$;
 
-
 -- 3. Crear token QR de invitación
 CREATE OR REPLACE FUNCTION public.create_qr_invite_token(
     p_ttl_hours INT DEFAULT 72,
     p_max_uses  INT DEFAULT 5
 )
 RETURNS public.invite_tokens
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions
 AS $$
 DECLARE
     v_me_auth    UUID := auth.uid();
@@ -207,52 +205,33 @@ BEGIN
 END;
 $$;
 
-
-
--- 4. Canjear QR -> conecta como amigos directamente (origin = 'qr_invite')
-CREATE OR REPLACE FUNCTION public.redeem_qr_invite(p_token TEXT)
-RETURNS public.friendships
+-- 5. Bloquear usuario + limpiar amistades/solicitudes atómicamente
+CREATE OR REPLACE FUNCTION public.block_user(p_target_profile_id TEXT)
+RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE
-    v_me_auth    UUID := auth.uid();
-    v_me_profile TEXT;
-    v_inv        public.invite_tokens;
-    v_result     public.friendships;
+    v_me_auth     UUID := auth.uid();
+    v_target_auth UUID;
 BEGIN
     IF v_me_auth IS NULL THEN RAISE EXCEPTION 'Authentifizierung erforderlich'; END IF;
-    SELECT id INTO v_me_profile FROM public.wavey_profiles WHERE auth_user_id = v_me_auth LIMIT 1;
-    IF v_me_profile IS NULL THEN RAISE EXCEPTION 'Bitte vervollständige zuerst dein Profil'; END IF;
-
-    SELECT * INTO v_inv FROM public.invite_tokens WHERE token = p_token FOR UPDATE;
-    IF NOT FOUND OR v_inv.revoked_at IS NOT NULL OR v_inv.expires_at < NOW() THEN
-        RAISE EXCEPTION 'Einladungs-QR ist ungültig oder abgelaufen';
-    END IF;
-    IF v_inv.uses_count >= v_inv.max_uses THEN
-        RAISE EXCEPTION 'Dieser QR-Code wurde bereits maximal genutzt';
-    END IF;
-    IF v_inv.inviter_auth_id = v_me_auth THEN
-        RAISE EXCEPTION 'Du kannst deinen eigenen QR-Code nicht einlösen';
-    END IF;
-    IF public.has_block_between(v_me_auth, v_inv.inviter_auth_id) THEN
-        RAISE EXCEPTION 'Verbindung nicht möglich';
+    SELECT auth_user_id INTO v_target_auth FROM public.wavey_profiles WHERE id = p_target_profile_id LIMIT 1;
+    IF v_target_auth IS NULL OR v_target_auth = v_me_auth THEN
+        RAISE EXCEPTION 'Ungültiges Profil';
     END IF;
 
-    UPDATE public.invite_tokens SET uses_count = uses_count + 1 WHERE token = p_token;
+    INSERT INTO public.user_blocks (blocker_auth_id, blocked_auth_id, blocked_profile_id)
+    VALUES (v_me_auth, v_target_auth, p_target_profile_id)
+    ON CONFLICT (blocker_auth_id, blocked_auth_id) DO NOTHING;
 
-    INSERT INTO public.friendships (
-        requester_auth_id, addressee_auth_id,
-        requester_profile_id, addressee_profile_id,
-        status, origin
-    ) VALUES (
-        v_inv.inviter_auth_id, v_me_auth,
-        v_inv.inviter_profile_id, v_me_profile,
-        'accepted', 'qr_invite'
-    )
-    ON CONFLICT (LEAST(requester_auth_id, addressee_auth_id), GREATEST(requester_auth_id, addressee_auth_id))
-    DO UPDATE SET status = 'accepted', origin = 'qr_invite', updated_at = NOW()
-    RETURNING * INTO v_result;
-
-    RETURN v_result;
+    DELETE FROM public.friendships
+    WHERE LEAST(requester_auth_id, addressee_auth_id) = LEAST(v_me_auth, v_target_auth)
+      AND GREATEST(requester_auth_id, addressee_auth_id) = GREATEST(v_me_auth, v_target_auth);
 END;
 $$;
+
+GRANT EXECUTE ON FUNCTION public.send_wave(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.respond_wave(UUID, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_qr_invite_token(INT, INT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.redeem_qr_invite(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.block_user(TEXT) TO authenticated;
