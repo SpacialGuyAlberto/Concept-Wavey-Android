@@ -61,6 +61,12 @@ interface PostgRESTTransport {
         deserializer: DeserializationStrategy<Response>,
     ): Response
 
+    suspend fun <Body> postMinimal(
+        path: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+    )
+
     suspend fun <Body, Response> upsert(
         path: String,
         body: Body,
@@ -76,12 +82,23 @@ interface PostgRESTTransport {
         serializer: SerializationStrategy<Body>,
     )
 
+    suspend fun delete(
+        path: String,
+        query: List<Pair<String, String>>,
+    )
+
     suspend fun <Body, Response> rpc(
         functionName: String,
         body: Body,
         serializer: SerializationStrategy<Body>,
         deserializer: DeserializationStrategy<Response>,
     ): Response
+
+    suspend fun <Body> rpcVoid(
+        functionName: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+    )
 }
 
 class PostgresPostgRESTClient(
@@ -120,6 +137,24 @@ class PostgresPostgRESTClient(
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val responseText = readValidatedResponse(conn)
             json.decodeFromString(deserializer, responseText)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override suspend fun <Body> postMinimal(
+        path: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+    ) = withContext(Dispatchers.IO) {
+        val conn = openConnection(path, "POST", emptyList())
+        try {
+            conn.setRequestProperty("Prefer", "return=minimal")
+            conn.doOutput = true
+            val payload = json.encodeToString(serializer, body)
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            readValidatedResponse(conn)
+            Unit
         } finally {
             conn.disconnect()
         }
@@ -165,6 +200,20 @@ class PostgresPostgRESTClient(
         }
     }
 
+    override suspend fun delete(
+        path: String,
+        query: List<Pair<String, String>>,
+    ) = withContext(Dispatchers.IO) {
+        val conn = openConnection(path, "DELETE", query)
+        try {
+            conn.setRequestProperty("Prefer", "return=minimal")
+            readValidatedResponse(conn)
+            Unit
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     override suspend fun <Body, Response> rpc(
         functionName: String,
         body: Body,
@@ -175,6 +224,16 @@ class PostgresPostgRESTClient(
         body = body,
         serializer = serializer,
         deserializer = deserializer,
+    )
+
+    override suspend fun <Body> rpcVoid(
+        functionName: String,
+        body: Body,
+        serializer: SerializationStrategy<Body>,
+    ) = postMinimal(
+        path = "rpc/${functionName.trimStart('/')}",
+        body = body,
+        serializer = serializer,
     )
 
     private fun openConnection(
