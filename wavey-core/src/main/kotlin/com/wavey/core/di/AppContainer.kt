@@ -1,8 +1,10 @@
 package com.wavey.core.di
 
 import com.wavey.core.data.InMemoryDataStore
+import com.wavey.core.data.InMemorySocialGraphStore
 import com.wavey.core.data.PostgresEndpointConfig
 import com.wavey.core.data.PostgresPostgRESTClient
+import com.wavey.core.data.PostgresSocialGraphRepository
 import com.wavey.core.data.PostgresWaveyRepository
 import com.wavey.core.discovery.PersonRepository
 import com.wavey.core.discovery.ResonanceCalculating
@@ -18,6 +20,7 @@ import com.wavey.core.map.EventRepository
 import com.wavey.core.map.PlaceRepository
 import com.wavey.core.meetings.MeetingRepository
 import com.wavey.core.profile.ProfileRepository
+import com.wavey.core.social.SocialGraphRepository
 import com.wavey.core.search.SearchIntentParser
 import com.wavey.core.search.SearchIntentParsing
 
@@ -41,6 +44,8 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
     val searchIntentParser: SearchIntentParsing = SearchIntentParser()
     val supabaseConfig: FriendWaveSupabaseConfig
     val authService: SupabaseAuthProviding
+    val socialGraphRepository: SocialGraphRepository
+
     val avatarStorage: AvatarStorageProviding
     val friendWaveService: FriendWaveIntelligenceProviding
 
@@ -77,6 +82,7 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
                 eventRepository = store
                 meetingRepository = store
                 profileRepository = store
+                socialGraphRepository = InMemorySocialGraphStore()
             }
             is DatabaseBackendMode.LocalPostgres -> {
                 val client = PostgresPostgRESTClient(config = mode.config)
@@ -86,6 +92,10 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
                 eventRepository = repo
                 meetingRepository = repo
                 profileRepository = repo
+                socialGraphRepository = PostgresSocialGraphRepository(
+                    client = client,
+                    authService = authService,
+                )
             }
             is DatabaseBackendMode.Supabase -> {
                 val config = PostgresEndpointConfig.supabase(
@@ -104,6 +114,10 @@ class WaveyAppContainer(val mode: DatabaseBackendMode = DatabaseBackendMode.Supa
                 eventRepository = repo
                 meetingRepository = repo
                 profileRepository = repo
+                socialGraphRepository = PostgresSocialGraphRepository(
+                    client = client,
+                    authService = authService,
+                )
             }
         }
     }
