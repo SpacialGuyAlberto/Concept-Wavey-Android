@@ -14,9 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.wavey.core.discovery.Person
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
@@ -29,6 +31,7 @@ fun ProfileAvatarView(
     teardropFrame: Boolean = false,
     showLiveDot: Boolean = false,
     isDark: Boolean = true,
+    allowHardware: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     ProfileAvatarView(
@@ -39,6 +42,7 @@ fun ProfileAvatarView(
         teardropFrame = teardropFrame,
         showLiveDot = showLiveDot,
         isDark = isDark,
+        allowHardware = allowHardware,
         modifier = modifier,
     )
 }
@@ -52,8 +56,10 @@ fun ProfileAvatarView(
     teardropFrame: Boolean = false,
     showLiveDot: Boolean = false,
     isDark: Boolean = true,
+    allowHardware: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val initials = name.split(" ").take(2).mapNotNull { it.firstOrNull() }.joinToString("").uppercase()
     val teardropShape = RoundedCornerShape(
         topStart = size / 2,
@@ -85,7 +91,10 @@ fun ProfileAvatarView(
             ) {
                 if (!photoURL.isNullOrBlank()) {
                     SubcomposeAsyncImage(
-                        model = photoURL,
+                        model = ImageRequest.Builder(context)
+                            .data(photoURL)
+                            .allowHardware(allowHardware)
+                            .build(),
                         contentDescription = name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

@@ -4,6 +4,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.wavey.core.data.SeedEventsData
 import com.wavey.ui.assistant.FriendWaveViewModel
 import com.wavey.ui.assistant.OralAffinityTestModalView
 import com.wavey.ui.assistant.SafetyShieldAlertModalView
@@ -20,6 +21,8 @@ import com.wavey.ui.map.MapCalendarViewModel
 import com.wavey.ui.meetings.MeetingsViewModel
 import com.wavey.ui.meetings.VideoVerificationModalView
 import com.wavey.ui.profile.ProfileHubViewModel
+import com.wavey.ui.social.FriendsInboxView
+import com.wavey.ui.social.SocialGraphViewModel
 import com.wavey.ui.theme.WaveyPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -32,6 +35,7 @@ internal fun RootBottomSheets(
     mapVM: MapCalendarViewModel,
     meetingsVM: MeetingsViewModel,
     profileVM: ProfileHubViewModel,
+    socialGraphVM: SocialGraphViewModel,
     friendWaveVM: FriendWaveViewModel,
     scope: CoroutineScope,
     onHandleImpulse: (String) -> Unit,
@@ -45,6 +49,42 @@ internal fun RootBottomSheets(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = WaveyPalette.cardSurface(isDark),
         ) { content() }
+    }
+
+    if (router.friendsInboxOpen) {
+        Sheet(onDismiss = { router.friendsInboxOpen = false }) {
+            FriendsInboxView(
+                socialGraphVM = socialGraphVM,
+                discoveryVM = discoveryVM,
+                activeWaveTags = router.activeWaveTags,
+                isDark = isDark,
+                hasMeetingWith = { meetingsVM.hasMeeting(it) },
+                onOpenQrInvite = {
+                    router.friendsInboxOpen = false
+                    router.qrInviteOpen = true
+                    router.showToast("QR-Einladung folgt in Phase 4.2")
+                },
+                onRequestOrOpenMeeting = { person ->
+                    scope.launch {
+                        val place = mapVM.places.firstOrNull { it.name.contains(person.spot, ignoreCase = true) }
+                            ?: mapVM.places.firstOrNull()
+                            ?: SeedEventsData.places[0]
+                        meetingsVM.requestOrOpenMeeting(person, place)
+                        router.friendsInboxOpen = false
+                        router.activeRoute = AppRoute.TREFFEN
+                        router.showToast("${person.firstName} hat deine Treff-Anfrage angenommen!")
+                    }
+                },
+                onOpenPersonOnMap = { person ->
+                    router.friendsInboxOpen = false
+                    router.activeRoute = AppRoute.MAP
+                    router.showToast("${person.spot} auf der 3D-Kiezkarte")
+                },
+                onInspectIdentityStamp = { id -> router.stampBreakdownMemberIds = listOf(id) },
+                onToast = { router.showToast(it) },
+                onClose = { router.friendsInboxOpen = false },
+            )
+        }
     }
 
     if (router.voiceModalOpen) {

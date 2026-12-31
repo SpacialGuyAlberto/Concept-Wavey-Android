@@ -45,6 +45,8 @@ internal fun ProfileSettingsCard(
     signedInEmail: String? = null,
     onSignOut: (() -> Unit)? = null,
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
+    friendsSummary: String? = null,
+    onOpenFriendsInbox: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var languageExpanded by remember { mutableStateOf(false) }
@@ -65,6 +67,16 @@ internal fun ProfileSettingsCard(
     ) {
         Text("Einstellungen", style = WaveyTypography.body(16f, FontWeight.SemiBold), color = WaveyPalette.primaryText(isDark))
         HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.7f))
+
+        if (onOpenFriendsInbox != null) {
+            LegalLinkRow(
+                title = "Freunde & Anfragen",
+                subtitle = friendsSummary ?: "Kontakte, Wellen & QR-Einladung",
+                isDark = isDark,
+                onClick = onOpenFriendsInbox,
+            )
+            HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.55f))
+        }
 
         SettingsDropdownRow(
             label = "Sprache",
@@ -178,13 +190,18 @@ internal fun ProfileSettingsCard(
 }
 
 @Composable
-private fun LegalLinkRow(title: String, isDark: Boolean, onClick: () -> Unit) {
+private fun LegalLinkRow(title: String, isDark: Boolean, subtitle: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = WaveyTypography.body(14.5f), color = WaveyPalette.primaryText(isDark))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = WaveyTypography.body(14.5f), color = WaveyPalette.primaryText(isDark))
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = WaveyTypography.body(12f), color = WaveyPalette.secondaryText(isDark))
+            }
+        }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = WaveyPalette.secondaryText(isDark), modifier = Modifier.size(18.dp))
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
@@ -123,9 +124,14 @@ internal fun HomeHeaderBar(router: AppRouterViewModel, savedCount: Int, c: HomeC
     }
 }
 
-// MARK: Utility Row (Location · Theme · Meetings Bell)
+// MARK: Utility Row (Location · Theme · Friends · Meetings Bell)
 @Composable
-internal fun HomeUtilityRow(router: AppRouterViewModel, acceptedMeetingsCount: Int, c: HomeColors) {
+internal fun HomeUtilityRow(
+    router: AppRouterViewModel,
+    acceptedMeetingsCount: Int,
+    incomingRequestsCount: Int = 0,
+    c: HomeColors,
+) {
     val isDark = router.isDark
     Row(
         modifier = Modifier
@@ -170,6 +176,30 @@ internal fun HomeUtilityRow(router: AppRouterViewModel, acceptedMeetingsCount: I
                 tint = c.muted,
                 modifier = Modifier.size(18.dp),
             )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable { router.friendsInboxOpen = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(Icons.Outlined.Group, contentDescription = "Freunde & Anfragen", tint = c.title, modifier = Modifier.size(20.dp))
+                if (incomingRequestsCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 5.dp, y = (-4).dp)
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(WaveyPalette.terracotta),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("$incomingRequestsCount", style = WaveyTypography.body(9.5f, FontWeight.Bold), color = WaveyPalette.ivory)
+                    }
+                }
+            }
         }
 
         Box(

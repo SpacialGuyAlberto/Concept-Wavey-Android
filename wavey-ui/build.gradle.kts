@@ -48,4 +48,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.maps.compose)
     implementation(libs.play.services.maps)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
 }

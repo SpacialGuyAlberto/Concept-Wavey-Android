@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -34,7 +36,11 @@ import com.wavey.ui.theme.WaveyTypography
 import com.wavey.ui.theme.fromHex
 
 @Composable
-fun InteriorHeaderView(router: AppRouterViewModel, discoveryVM: DiscoveryViewModel) {
+fun InteriorHeaderView(
+    router: AppRouterViewModel,
+    discoveryVM: DiscoveryViewModel,
+    incomingRequestsCount: Int = 0,
+) {
     val isDark = router.isDark
     val headerBg = WaveyPalette.headerBackground(isDark)
     val headerBorder = WaveyPalette.headerBorder(isDark)
@@ -81,6 +87,29 @@ fun InteriorHeaderView(router: AppRouterViewModel, discoveryVM: DiscoveryViewMod
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(circleBtnBg)
+                        .border(1.dp, circleBtnBorder, CircleShape)
+                        .clickable { router.friendsInboxOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Icon(Icons.Filled.Group, contentDescription = "Freunde & Anfragen", tint = titleColor, modifier = Modifier.size(16.dp))
+                        if (incomingRequestsCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 4.dp, y = (-3).dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(WaveyPalette.terracotta),
+                            )
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .size(34.dp)

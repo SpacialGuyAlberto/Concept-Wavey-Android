@@ -75,6 +75,7 @@ fun HomeView(
     router: AppRouterViewModel,
     savedCount: Int,
     acceptedMeetingsCount: Int,
+    incomingRequestsCount: Int = 0,
     onSubmitImpulse: (String) -> Unit,
     onCreateEvent: () -> Unit,
     modifier: Modifier = Modifier,
@@ -91,7 +92,12 @@ fun HomeView(
     ) {
         HomeHeaderBar(router = router, savedCount = savedCount, c = c)
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
-        HomeUtilityRow(router = router, acceptedMeetingsCount = acceptedMeetingsCount, c = c)
+        HomeUtilityRow(
+            router = router,
+            acceptedMeetingsCount = acceptedMeetingsCount,
+            incomingRequestsCount = incomingRequestsCount,
+            c = c,
+        )
 
         // Greeting
         Column(

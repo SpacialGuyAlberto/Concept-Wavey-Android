@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import com.wavey.ui.meetings.AcceptedMeetingsView
 import com.wavey.ui.meetings.MeetingsViewModel
 import com.wavey.ui.profile.ProfileHubViewModel
 import com.wavey.ui.profile.ProfilePassView
+import com.wavey.ui.social.SocialGraphViewModel
 import com.wavey.ui.theme.WaveyPalette
 import kotlinx.coroutines.launch
 
@@ -59,35 +59,26 @@ fun WaveyRootView(
     val mapVM = remember { MapCalendarViewModel(container.placeRepository, container.eventRepository) }
     val meetingsVM = remember { MeetingsViewModel(container.meetingRepository) }
     val profileVM = remember { ProfileHubViewModel(container.profileRepository, container.resonanceCalculator, scope) }
+    val socialGraphVM = remember { SocialGraphViewModel(container.socialGraphRepository, scope) }
     val friendWaveVM = remember {
-        FriendWaveViewModel(
-            supabaseConfig = container.supabaseConfig,
-            authService = container.authService,
-            intelligenceService = container.friendWaveService,
-            voiceEngine = AndroidVoiceEngine(context),
-            scope = scope,
-        )
+        FriendWaveViewModel(container.supabaseConfig, container.authService, container.friendWaveService, AndroidVoiceEngine(context), scope)
     }
 
-    DisposableEffect(Unit) {
-        onDispose { friendWaveVM.release() }
-    }
+    DisposableEffect(Unit) { onDispose { friendWaveVM.release() } }
 
     LaunchedEffect(router.activeRoute) {
         WaveyDebugLog.i("Nav", "Route -> ${router.activeRoute.rawValue} (${router.activeRoute.title}) isDark=${router.isDark}")
     }
 
     LaunchedEffect(Unit) {
-        WaveyDebugLog.d("Data", "Loading initial repositories...")
-        launch { discoveryVM.load(); WaveyDebugLog.d("Data", "Discovery loaded: ${discoveryVM.people.size} people") }
-        launch { mapVM.load(); WaveyDebugLog.d("Data", "Map loaded: ${mapVM.places.size} places, ${mapVM.events.size} events") }
-        launch { meetingsVM.load(); WaveyDebugLog.d("Data", "Meetings loaded: ${meetingsVM.meetings.size} meetings") }
-        launch { profileVM.load(); WaveyDebugLog.d("Data", "Profile loaded: ${profileVM.profile.name}") }
+        launch { discoveryVM.load() }
+        launch { mapVM.load() }
+        launch { meetingsVM.load() }
+        launch { profileVM.load(); socialGraphVM.load(profileVM.profile.id) }
     }
 
     fun toggleWave(person: Person) {
-        val sent = discoveryVM.toggleWave(person)
-        router.showToast(if (sent) "Welle an ${person.firstName} gesendet" else "Welle zurückgenommen")
+        socialGraphVM.sendWave(person.id) { router.showToast(it) }
     }
 
     fun handleImpulse(rawText: String) {
@@ -151,7 +142,11 @@ fun WaveyRootView(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (router.activeRoute != AppRoute.HOME && router.activeRoute != AppRoute.MAP) {
-                InteriorHeaderView(router = router, discoveryVM = discoveryVM)
+                InteriorHeaderView(
+                    router = router,
+                    discoveryVM = discoveryVM,
+                    incomingRequestsCount = socialGraphVM.incomingRequests.size,
+                )
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -160,6 +155,7 @@ fun WaveyRootView(
                         router = router,
                         savedCount = mapVM.savedEventIds.size,
                         acceptedMeetingsCount = meetingsVM.meetings.size,
+                        incomingRequestsCount = socialGraphVM.incomingRequests.size,
                         onSubmitImpulse = ::handleImpulse,
                         onCreateEvent = { mapVM.openComposer(mapVM.selectedDayOffset) },
                     )
@@ -184,6 +180,8 @@ fun WaveyRootView(
                         signedInEmail = signedInEmail,
                         onSignOut = onSignOut,
                         onDeleteAccount = onDeleteAccount,
+                        friendsSummary = "${socialGraphVM.acceptedFriendProfileIds.size} Freunde · ${socialGraphVM.incomingRequests.size} Anfragen",
+                        onOpenFriendsInbox = { router.friendsInboxOpen = true },
                     )
 
                     AppRoute.TREFFEN -> AcceptedMeetingsView(
@@ -238,8 +236,14 @@ fun WaveyRootView(
                                 totalCount = maxOf(1, list.size),
                                 isDark = isDark,
                                 isWaved = person.id in discoveryVM.wavedIds,
+                                activeWaveTags = router.activeWaveTags,
+                                relationState = socialGraphVM.relationState(person.id),
                                 onBack = { discoveryVM.selectedPersonId = null },
                                 onToggleWave = { toggleWave(person) },
+                                onAcceptWave = { id -> socialGraphVM.acceptWave(id) { router.showToast(it) } },
+                                onDeclineWave = { id -> socialGraphVM.declineWave(id) { router.showToast(it) } },
+                                onCancelWave = { id -> socialGraphVM.cancelWave(id) { router.showToast(it) } },
+                                onRemoveFriend = { id -> socialGraphVM.removeFriendship(id) { router.showToast(it) } },
                                 onRequestOrOpenMeeting = {
                                     scope.launch {
                                         val place = mapVM.places.firstOrNull { it.name.contains(person.spot, ignoreCase = true) }
@@ -288,6 +292,7 @@ fun WaveyRootView(
         mapVM = mapVM,
         meetingsVM = meetingsVM,
         profileVM = profileVM,
+        socialGraphVM = socialGraphVM,
         friendWaveVM = friendWaveVM,
         scope = scope,
         onHandleImpulse = ::handleImpulse,

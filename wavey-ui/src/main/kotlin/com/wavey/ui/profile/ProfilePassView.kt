@@ -51,6 +51,8 @@ fun ProfilePassView(
     signedInEmail: String? = null,
     onSignOut: (() -> Unit)? = null,
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
+    friendsSummary: String? = null,
+    onOpenFriendsInbox: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isDark = router.isDark
@@ -146,6 +148,8 @@ fun ProfilePassView(
             signedInEmail = signedInEmail,
             onSignOut = onSignOut,
             onDeleteAccount = onDeleteAccount,
+            friendsSummary = friendsSummary,
+            onOpenFriendsInbox = onOpenFriendsInbox,
         )
     }
 }

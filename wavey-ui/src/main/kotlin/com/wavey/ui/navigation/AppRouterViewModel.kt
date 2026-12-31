@@ -57,6 +57,8 @@ class AppRouterViewModel(
     var topMatchIndex by mutableIntStateOf(0)
     var sentTopMatchIds by mutableStateOf<Set<String>>(emptySet())
     var kineticModalOpen by mutableStateOf(false)
+    var friendsInboxOpen by mutableStateOf(false)
+    var qrInviteOpen by mutableStateOf(false)
     var stampBreakdownMemberIds by mutableStateOf<List<String>?>(null)
 
     private var toastJob: Job? = null
