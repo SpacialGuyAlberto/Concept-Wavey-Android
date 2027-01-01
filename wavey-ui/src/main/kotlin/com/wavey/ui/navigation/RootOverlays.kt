@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wavey.core.social.ReportReason
+import com.wavey.core.social.ReportTargetType
 import com.wavey.ui.discovery.DiscoveryViewModel
 import com.wavey.ui.map.EventComposerModalView
 import com.wavey.ui.map.EventCreatorMorphContainer
@@ -55,6 +57,7 @@ import com.wavey.ui.map.startRoutePlanning
 import com.wavey.ui.map.startRoutePlanningForComposer
 import com.wavey.ui.map.submitComposerEvent
 import com.wavey.ui.map.toggleSaved
+import com.wavey.ui.social.SocialGraphViewModel
 import com.wavey.ui.theme.WaveyPalette
 import com.wavey.ui.theme.WaveyTypography
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +69,7 @@ internal fun BoxScope.RootOverlays(
     router: AppRouterViewModel,
     mapVM: MapCalendarViewModel,
     discoveryVM: DiscoveryViewModel,
+    socialGraphVM: SocialGraphViewModel,
     scope: CoroutineScope,
 ) {
     val isDark = router.isDark
@@ -112,6 +116,17 @@ internal fun BoxScope.RootOverlays(
                         router.showToast("Tippe Punkte auf der Karte für deine Route")
                     }
                 } else null,
+                onReportEvent = {
+                    socialGraphVM.reportTarget(
+                        targetType = ReportTargetType.EVENT,
+                        targetId = ev.id,
+                        reportedProfileId = null,
+                        reason = ReportReason.INAPPROPRIATE_CONTENT,
+                        details = "Event gemeldet: ${ev.title}",
+                        alsoBlock = false,
+                    ) { msg -> router.showToast(msg) }
+                    mapVM.detailEvent = null
+                },
                 onClose = { mapVM.detailEvent = null },
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             )
@@ -165,8 +180,12 @@ internal fun BoxScope.RootOverlays(
     ) {
         EventComposerModalView(
             mapVM = mapVM,
-            people = discoveryVM.people,
+            people = socialGraphVM.acceptedFriends(discoveryVM.people),
             isDark = isDark,
+            onOpenQrInvite = {
+                closeToDraftPill()
+                router.qrInviteOpen = true
+            },
             onPreviewPlaceOnMap = { place ->
                 mapVM.selectComposerPlace(place)
                 router.activeRoute = AppRoute.MAP
@@ -181,6 +200,7 @@ internal fun BoxScope.RootOverlays(
                 router.activeRoute = AppRoute.MAP
             },
             onSubmit = {
+                mapVM.composerInvitedFriendIds = mapVM.composerInvitedFriendIds - socialGraphVM.blockedProfileIds
                 modalMotionState = EventModalMotionState.PUBLISHED_PIN
                 hasDraftPill = false
                 scope.launch {

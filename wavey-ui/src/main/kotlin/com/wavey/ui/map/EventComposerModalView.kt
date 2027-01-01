@@ -56,6 +56,7 @@ fun EventComposerModalView(
     onPreviewPlaceOnMap: (MapPlace) -> Unit,
     onStartPickingLocationOnMap: () -> Unit,
     onStartPickingRouteOnMap: () -> Unit = {},
+    onOpenQrInvite: (() -> Unit)? = null,
     onSubmit: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -153,7 +154,9 @@ fun EventComposerModalView(
                     people = people,
                     isDark = isDark,
                     onOpenAllFriends = { allFriendsOpen = true },
+                    onOpenQrInvite = onOpenQrInvite,
                 )
+
 
                 ComposerVisibilityCard(mapVM = mapVM, isDark = isDark)
             }

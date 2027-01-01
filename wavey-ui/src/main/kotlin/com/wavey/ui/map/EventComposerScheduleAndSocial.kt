@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -75,19 +75,10 @@ internal fun ComposerOptionalScheduleSection(
         if (!expanded) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(theme.subtleSurface)
-                    .border(1.dp, theme.modalBorder, CircleShape)
-                    .clickable { expanded = true },
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(theme.subtleSurface)
+                    .border(1.dp, theme.modalBorder, CircleShape).clickable { expanded = true },
             ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = "Programmpunkt",
-                    tint = theme.accent,
-                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation },
-                )
+                Icon(Icons.Filled.Add, "Programmpunkt", tint = theme.accent, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation })
             }
         }
 
@@ -214,6 +205,7 @@ internal fun ComposerFriendsSection(
     people: List<Person>,
     isDark: Boolean,
     onOpenAllFriends: () -> Unit,
+    onOpenQrInvite: (() -> Unit)? = null,
 ) {
     val theme = WaveyPalette.editorial(isDark)
     var railOpen by remember { mutableStateOf(false) }
@@ -227,6 +219,30 @@ internal fun ComposerFriendsSection(
             trailingColor = theme.accent,
             isDark = isDark,
         )
+
+        if (people.isEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(theme.cardSurface)
+                    .border(1.dp, theme.modalBorder, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Noch keine Freunde auf deiner Welle", style = WaveyTypography.body(12f), color = theme.secondaryText, modifier = Modifier.weight(1f))
+                if (onOpenQrInvite != null) {
+                    Row(
+                        modifier = Modifier.clip(CircleShape).background(theme.accentSoftBg)
+                            .border(1.dp, theme.accent.copy(alpha = 0.45f), CircleShape).clickable(onClick = onOpenQrInvite)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.QrCode2, null, tint = theme.accent, modifier = Modifier.size(13.dp))
+                        Text("Per QR einladen", style = WaveyTypography.body(11f, FontWeight.Bold), color = theme.accent)
+                    }
+                }
+            }
+            return@Column
+        }
 
         CascadingPlusRail(
             isOpen = railOpen,

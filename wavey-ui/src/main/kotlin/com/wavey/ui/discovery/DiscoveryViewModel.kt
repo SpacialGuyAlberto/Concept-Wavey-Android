@@ -56,10 +56,14 @@ class DiscoveryViewModel(
     fun portrait(vector: PersonalityVector, note: String = ""): String =
         resonanceCalculator.synthesizePortrait(vector, note)
 
-    fun filteredPeople(sortByResonance: Boolean, activeWaveTags: List<String>): List<Person> {
+    fun filteredPeople(
+        sortByResonance: Boolean,
+        activeWaveTags: List<String>,
+        blockedProfileIds: Set<String> = emptySet(),
+    ): List<Person> {
         val q = searchQuery.trim().lowercase()
         val base = people.filter { person ->
-            if (person.id in mutedPersonIds) return@filter false
+            if (person.id in mutedPersonIds || person.id in blockedProfileIds) return@filter false
             val channelOk = selectedChannel == "Alle" || selectedChannel in person.tags
             val queryOk = q.isEmpty() ||
                 person.name.lowercase().contains(q) ||

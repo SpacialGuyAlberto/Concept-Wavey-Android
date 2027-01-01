@@ -53,6 +53,8 @@ fun ProfilePassView(
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
     friendsSummary: String? = null,
     onOpenFriendsInbox: (() -> Unit)? = null,
+    blockedCount: Int = 0,
+    onOpenBlockedUsers: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isDark = router.isDark
@@ -150,6 +152,8 @@ fun ProfilePassView(
             onDeleteAccount = onDeleteAccount,
             friendsSummary = friendsSummary,
             onOpenFriendsInbox = onOpenFriendsInbox,
+            blockedCount = blockedCount,
+            onOpenBlockedUsers = onOpenBlockedUsers,
         )
     }
 }
@@ -250,16 +254,8 @@ private fun PublicProfileCard(
 @Composable
 private fun ProfileInfoRow(label: String, value: String, isDark: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = WaveyTypography.body(13f),
-            color = WaveyPalette.secondaryText(isDark),
-        )
-        Text(
-            text = value,
-            style = WaveyTypography.body(15f).copy(lineHeight = 22.sp),
-            color = WaveyPalette.primaryText(isDark),
-        )
+        Text(label, style = WaveyTypography.body(13f), color = WaveyPalette.secondaryText(isDark))
+        Text(value, style = WaveyTypography.body(15f).copy(lineHeight = 22.sp), color = WaveyPalette.primaryText(isDark))
     }
 }
 
@@ -273,11 +269,7 @@ private fun ProfileEditableField(
     singleLine: Boolean = true,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            style = WaveyTypography.body(13f),
-            color = WaveyPalette.secondaryText(isDark),
-        )
+        Text(label, style = WaveyTypography.body(13f), color = WaveyPalette.secondaryText(isDark))
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,

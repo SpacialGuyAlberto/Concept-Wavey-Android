@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.wavey.core.data.SeedEventsData
 import com.wavey.core.di.WaveyAppContainer
 import com.wavey.core.discovery.Person
-import com.wavey.core.map.MapLayerFilter
 import com.wavey.core.search.SearchImpulseAction
 import com.wavey.ui.assistant.AndroidVoiceEngine
 import com.wavey.ui.assistant.FriendWaveViewModel
@@ -48,6 +47,8 @@ fun WaveyRootView(
     container: WaveyAppContainer,
     initialRoute: AppRoute = AppRoute.HOME,
     signedInEmail: String? = null,
+    pendingInviteToken: String? = null,
+    onConsumePendingInviteToken: () -> Unit = {},
     onSignOut: (() -> Unit)? = null,
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
     modifier: Modifier = Modifier,
@@ -75,6 +76,12 @@ fun WaveyRootView(
         launch { mapVM.load() }
         launch { meetingsVM.load() }
         launch { profileVM.load(); socialGraphVM.load(profileVM.profile.id) }
+    }
+
+    LaunchedEffect(pendingInviteToken) {
+        val token = pendingInviteToken?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        socialGraphVM.redeemQrInvite(token) { msg -> router.showToast(msg) }
+        onConsumePendingInviteToken()
     }
 
     fun toggleWave(person: Person) {
@@ -142,11 +149,7 @@ fun WaveyRootView(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (router.activeRoute != AppRoute.HOME && router.activeRoute != AppRoute.MAP) {
-                InteriorHeaderView(
-                    router = router,
-                    discoveryVM = discoveryVM,
-                    incomingRequestsCount = socialGraphVM.incomingRequests.size,
-                )
+                InteriorHeaderView(router, discoveryVM, socialGraphVM.incomingRequests.size)
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -182,6 +185,8 @@ fun WaveyRootView(
                         onDeleteAccount = onDeleteAccount,
                         friendsSummary = "${socialGraphVM.acceptedFriendProfileIds.size} Freunde · ${socialGraphVM.incomingRequests.size} Anfragen",
                         onOpenFriendsInbox = { router.friendsInboxOpen = true },
+                        blockedCount = socialGraphVM.blockedProfileIds.size,
+                        onOpenBlockedUsers = { router.blockedUsersSheetOpen = true },
                     )
 
                     AppRoute.TREFFEN -> AcceptedMeetingsView(
@@ -222,7 +227,7 @@ fun WaveyRootView(
 
                     AppRoute.MATCHES, AppRoute.NEARBY -> {
                         val isMatches = router.activeRoute == AppRoute.MATCHES
-                        val list = discoveryVM.filteredPeople(isMatches, router.activeWaveTags)
+                        val list = discoveryVM.filteredPeople(isMatches, router.activeWaveTags, socialGraphVM.blockedProfileIds)
                         val person = discoveryVM.selectedPerson
                         if (person != null) {
                             val idx = list.indexOfFirst { it.id == person.id }.coerceAtLeast(0)
@@ -244,6 +249,8 @@ fun WaveyRootView(
                                 onDeclineWave = { id -> socialGraphVM.declineWave(id) { router.showToast(it) } },
                                 onCancelWave = { id -> socialGraphVM.cancelWave(id) { router.showToast(it) } },
                                 onRemoveFriend = { id -> socialGraphVM.removeFriendship(id) { router.showToast(it) } },
+                                onReportPerson = { router.reportTargetPerson = person },
+                                onBlockPerson = { router.blockTargetPerson = person },
                                 onRequestOrOpenMeeting = {
                                     scope.launch {
                                         val place = mapVM.places.firstOrNull { it.name.contains(person.spot, ignoreCase = true) }
@@ -278,23 +285,8 @@ fun WaveyRootView(
             }
         }
 
-        RootOverlays(
-            router = router,
-            mapVM = mapVM,
-            discoveryVM = discoveryVM,
-            scope = scope,
-        )
+        RootOverlays(router, mapVM, discoveryVM, socialGraphVM, scope)
     }
 
-    RootBottomSheets(
-        router = router,
-        discoveryVM = discoveryVM,
-        mapVM = mapVM,
-        meetingsVM = meetingsVM,
-        profileVM = profileVM,
-        socialGraphVM = socialGraphVM,
-        friendWaveVM = friendWaveVM,
-        scope = scope,
-        onHandleImpulse = ::handleImpulse,
-    )
+    RootBottomSheets(router, discoveryVM, mapVM, meetingsVM, profileVM, socialGraphVM, friendWaveVM, scope, ::handleImpulse)
 }

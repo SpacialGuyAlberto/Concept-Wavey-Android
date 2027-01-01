@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.wavey.core.data.SeedPeopleData
+import com.wavey.core.discovery.Person
 import com.wavey.core.search.SearchImpulseAction
 import com.wavey.core.search.SearchIntentParsing
 import com.wavey.core.shared.AnalogEmojiID
@@ -59,6 +60,9 @@ class AppRouterViewModel(
     var kineticModalOpen by mutableStateOf(false)
     var friendsInboxOpen by mutableStateOf(false)
     var qrInviteOpen by mutableStateOf(false)
+    var blockedUsersSheetOpen by mutableStateOf(false)
+    var reportTargetPerson by mutableStateOf<Person?>(null)
+    var blockTargetPerson by mutableStateOf<Person?>(null)
     var stampBreakdownMemberIds by mutableStateOf<List<String>?>(null)
 
     private var toastJob: Job? = null

@@ -59,6 +59,7 @@ fun EventDetailSheetView(
     onEditRoute: (() -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onReportEvent: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -220,5 +221,31 @@ fun EventDetailSheetView(
                 Text(if (isSaved) "Im Kalender gemerkt ✓" else "Termin merken", style = WaveyTypography.body(13.5f, FontWeight.Bold), color = WaveyPalette.ivory)
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(WaveyPalette.petrol)
+                .clickable(onClick = onToggleSave),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (isSaved) Icons.Filled.Check else Icons.Filled.Bookmark, contentDescription = null, tint = WaveyPalette.ivory, modifier = Modifier.size(16.dp))
+            Text(if (isSaved) "Im Kalender gemerkt ✓" else "Termin merken", style = WaveyTypography.body(13.5f, FontWeight.Bold), color = WaveyPalette.ivory)
+        }
+
+        if (onReportEvent != null) {
+            Text(
+                text = "Event melden",
+                style = WaveyTypography.body(11.5f, FontWeight.SemiBold),
+                color = WaveyPalette.terracotta,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .clickable(onClick = onReportEvent)
+                    .padding(vertical = 4.dp),
+            )
+        }
     }
 }
+

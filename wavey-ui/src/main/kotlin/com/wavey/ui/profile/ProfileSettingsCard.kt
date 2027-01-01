@@ -47,6 +47,8 @@ internal fun ProfileSettingsCard(
     onDeleteAccount: (suspend () -> Result<Unit>)? = null,
     friendsSummary: String? = null,
     onOpenFriendsInbox: (() -> Unit)? = null,
+    blockedCount: Int = 0,
+    onOpenBlockedUsers: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var languageExpanded by remember { mutableStateOf(false) }
@@ -74,6 +76,16 @@ internal fun ProfileSettingsCard(
                 subtitle = friendsSummary ?: "Kontakte, Wellen & QR-Einladung",
                 isDark = isDark,
                 onClick = onOpenFriendsInbox,
+            )
+            HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.55f))
+        }
+
+        if (onOpenBlockedUsers != null) {
+            LegalLinkRow(
+                title = "Blockierte Kontakte",
+                subtitle = "$blockedCount blockiert",
+                isDark = isDark,
+                onClick = onOpenBlockedUsers,
             )
             HorizontalDivider(thickness = 1.dp, color = WaveyPalette.border(isDark).copy(alpha = 0.55f))
         }

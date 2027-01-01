@@ -5,6 +5,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import com.wavey.core.data.SeedEventsData
+import com.wavey.core.social.ReportTargetType
 import com.wavey.ui.assistant.FriendWaveViewModel
 import com.wavey.ui.assistant.OralAffinityTestModalView
 import com.wavey.ui.assistant.SafetyShieldAlertModalView
@@ -21,7 +22,11 @@ import com.wavey.ui.map.MapCalendarViewModel
 import com.wavey.ui.meetings.MeetingsViewModel
 import com.wavey.ui.meetings.VideoVerificationModalView
 import com.wavey.ui.profile.ProfileHubViewModel
+import com.wavey.ui.social.BlockConfirmationDialog
+import com.wavey.ui.social.BlockedUsersSheet
 import com.wavey.ui.social.FriendsInboxView
+import com.wavey.ui.social.QrInviteSheetView
+import com.wavey.ui.social.ReportTargetSheet
 import com.wavey.ui.social.SocialGraphViewModel
 import com.wavey.ui.theme.WaveyPalette
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +67,6 @@ internal fun RootBottomSheets(
                 onOpenQrInvite = {
                     router.friendsInboxOpen = false
                     router.qrInviteOpen = true
-                    router.showToast("QR-Einladung folgt in Phase 4.2")
                 },
                 onRequestOrOpenMeeting = { person ->
                     scope.launch {
@@ -81,8 +85,78 @@ internal fun RootBottomSheets(
                     router.showToast("${person.spot} auf der 3D-Kiezkarte")
                 },
                 onInspectIdentityStamp = { id -> router.stampBreakdownMemberIds = listOf(id) },
+                onReportPerson = { person ->
+                    router.friendsInboxOpen = false
+                    router.reportTargetPerson = person
+                },
+                onBlockPerson = { person ->
+                    router.friendsInboxOpen = false
+                    router.blockTargetPerson = person
+                },
                 onToast = { router.showToast(it) },
                 onClose = { router.friendsInboxOpen = false },
+            )
+        }
+    }
+
+    if (router.qrInviteOpen) {
+        Sheet(onDismiss = { router.qrInviteOpen = false }) {
+            QrInviteSheetView(
+                socialGraphVM = socialGraphVM,
+                isDark = isDark,
+                onToast = { router.showToast(it) },
+                onClose = { router.qrInviteOpen = false },
+            )
+        }
+    }
+
+    router.reportTargetPerson?.let { person ->
+        Sheet(onDismiss = { router.reportTargetPerson = null }) {
+            ReportTargetSheet(
+                person = person,
+                isDark = isDark,
+                onClose = { router.reportTargetPerson = null },
+                onSubmit = { reason, details, alsoBlock ->
+                    socialGraphVM.reportTarget(
+                        targetType = ReportTargetType.PROFILE,
+                        targetId = person.id,
+                        reportedProfileId = person.id,
+                        reason = reason,
+                        details = details,
+                        alsoBlock = alsoBlock,
+                    ) { msg -> router.showToast(msg) }
+                    if (alsoBlock && discoveryVM.selectedPersonId == person.id) {
+                        discoveryVM.selectedPersonId = null
+                    }
+                    router.reportTargetPerson = null
+                },
+            )
+        }
+    }
+
+    router.blockTargetPerson?.let { person ->
+        BlockConfirmationDialog(
+            person = person,
+            isDark = isDark,
+            onCancel = { router.blockTargetPerson = null },
+            onConfirmBlock = { id ->
+                socialGraphVM.blockUser(id) { msg -> router.showToast(msg) }
+                if (discoveryVM.selectedPersonId == id) {
+                    discoveryVM.selectedPersonId = null
+                }
+                router.blockTargetPerson = null
+            },
+        )
+    }
+
+    if (router.blockedUsersSheetOpen) {
+        Sheet(onDismiss = { router.blockedUsersSheetOpen = false }) {
+            BlockedUsersSheet(
+                blockedProfileIds = socialGraphVM.blockedProfileIds,
+                personById = { discoveryVM.personById(it) },
+                isDark = isDark,
+                onUnblockUser = { id -> socialGraphVM.unblockUser(id) { msg -> router.showToast(msg) } },
+                onClose = { router.blockedUsersSheetOpen = false },
             )
         }
     }

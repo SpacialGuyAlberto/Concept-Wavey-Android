@@ -1,5 +1,6 @@
 package com.wavey.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.wavey.core.di.DatabaseBackendMode
 import com.wavey.core.di.WaveyAppContainer
+import com.wavey.core.social.InviteLinkParser
 import com.wavey.ui.auth.WaveyAuthView
 import com.wavey.ui.navigation.AppRoute
 import com.wavey.ui.navigation.WaveyDebugLog
@@ -31,10 +33,13 @@ class MainActivity : ComponentActivity() {
         ),
     )
 
+    private var pendingInviteToken by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WaveyDebugLog.isEnabled = BuildConfig.DEBUG
         enableEdgeToEdge()
+        captureInviteDeepLink(intent)
         val explicitRoute = AppRoute.fromRaw(intent?.getStringExtra("route"))
         val initialRoute = explicitRoute ?: AppRoute.HOME
         val forceAuth = intent?.getStringExtra("screen") == "auth"
@@ -72,6 +77,8 @@ class MainActivity : ComponentActivity() {
                         container = container,
                         initialRoute = initialRoute,
                         signedInEmail = authenticatedEmail,
+                        pendingInviteToken = pendingInviteToken,
+                        onConsumePendingInviteToken = { pendingInviteToken = null },
                         onSignOut = {
                             scope.launch {
                                 WaveyDebugLog.i("Auth", "Signing out from Supabase...")
@@ -92,6 +99,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureInviteDeepLink(intent)
+    }
+
+    private fun captureInviteDeepLink(intent: Intent?) {
+        val raw = intent?.dataString ?: return
+        val extracted = InviteLinkParser.extractToken(raw) ?: return
+        WaveyDebugLog.i("DeepLink", "Captured invite token from URI")
+        pendingInviteToken = extracted
     }
 
     override fun onResume() {
