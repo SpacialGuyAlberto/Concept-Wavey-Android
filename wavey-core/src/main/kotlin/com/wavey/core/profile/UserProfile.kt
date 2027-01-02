@@ -22,8 +22,22 @@ data class UserProfile(
     val bio: String,
     val photoURL: String?,
     val paletteHexes: List<String>,
-    val verifiedCount: Int = 22,
+    val verifiedCount: Int = 0,
     val preferredLanguage: String = "Deutsch",
     val isAdultVerified: Boolean = true,
     val privacyAcceptedAt: String? = null,
-)
+) {
+    companion object {
+        val empty = UserProfile(
+            id = "",
+            name = "",
+            age = 18,
+            role = "",
+            memberCode = "",
+            bio = "",
+            photoURL = null,
+            paletteHexes = listOf("#1C4852", "#D99B43"),
+            verifiedCount = 0,
+        )
+    }
+}

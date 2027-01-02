@@ -6,11 +6,12 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.wavey.core.data.SeedPeopleData
 import com.wavey.core.discovery.PersonalityAxis
 import com.wavey.core.discovery.PersonalityVector
 import com.wavey.core.discovery.ResonanceCalculating
+import com.wavey.core.profile.KiezMedal
 import com.wavey.core.profile.ProfileRepository
+import com.wavey.core.profile.UserProfile
 import com.wavey.ui.navigation.WaveyDebugLog
 import kotlin.math.round
 import kotlinx.coroutines.CoroutineScope
@@ -24,21 +25,25 @@ class ProfileHubViewModel(
     private val resonanceCalculator: ResonanceCalculating,
     private val scope: CoroutineScope,
 ) {
-    var profile by mutableStateOf(SeedPeopleData.luisProfile)
-    var vector by mutableStateOf(SeedPeopleData.luisVector)
-    var medals by mutableStateOf(SeedPeopleData.kiezMedals)
-    var kineticKm by mutableDoubleStateOf(1.6)
-    var hatchedCapsules by mutableIntStateOf(2)
-    var visibilityBoostMin by mutableIntStateOf(60)
+    var profile by mutableStateOf(UserProfile.empty)
+    var vector by mutableStateOf(PersonalityVector.balanced)
+    var medals by mutableStateOf<List<KiezMedal>>(emptyList())
+    var kineticKm by mutableDoubleStateOf(0.0)
+    var hatchedCapsules by mutableIntStateOf(0)
+    var visibilityBoostMin by mutableIntStateOf(0)
+
+    // Loading & error state
+    var isLoading by mutableStateOf(false)
+    var lastError by mutableStateOf<String?>(null)
 
     // Public profile inline editing state
     var isEditingPublicProfile by mutableStateOf(false)
     var isSavingProfile by mutableStateOf(false)
     var isUploadingAvatar by mutableStateOf(false)
-    var draftName by mutableStateOf(SeedPeopleData.luisProfile.name)
-    var draftAge by mutableStateOf(SeedPeopleData.luisProfile.age.toString())
-    var draftRole by mutableStateOf(SeedPeopleData.luisProfile.role)
-    var draftBio by mutableStateOf(SeedPeopleData.luisProfile.bio)
+    var draftName by mutableStateOf("")
+    var draftAge by mutableStateOf("18")
+    var draftRole by mutableStateOf("")
+    var draftBio by mutableStateOf("")
 
     // Profile settings state
     val supportedLanguages: List<String> = listOf("Deutsch", "Español", "English")
@@ -51,6 +56,8 @@ class ProfileHubViewModel(
     )
 
     suspend fun load() {
+        isLoading = true
+        lastError = null
         runCatching {
             coroutineScope {
                 val p = async { profileRepository.fetchCurrentUserProfile() }
@@ -60,11 +67,11 @@ class ProfileHubViewModel(
                 vector = v.await()
                 medals = m.await()
             }
-        }.onFailure {
-            profile = SeedPeopleData.luisProfile
-            vector = SeedPeopleData.luisVector
-            medals = SeedPeopleData.kiezMedals
+        }.onFailure { err ->
+            lastError = err.message ?: "Profil konnte nicht geladen werden"
+            WaveyDebugLog.w("Profile", "Failed loading logged-in profile: ${err.message}")
         }
+        isLoading = false
         syncDraftFromProfile()
         if (profile.preferredLanguage in supportedLanguages) {
             selectedLanguage = profile.preferredLanguage
@@ -185,7 +192,7 @@ class ProfileHubViewModel(
     }
 
     fun resetVector() {
-        val updated = SeedPeopleData.luisVector
+        val updated = PersonalityVector.balanced
         vector = updated
         scope.launch {
             runCatching { profileRepository.updateCurrentUserVector(updated) }

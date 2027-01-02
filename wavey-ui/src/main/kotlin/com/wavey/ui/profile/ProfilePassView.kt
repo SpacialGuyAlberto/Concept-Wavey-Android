@@ -92,8 +92,9 @@ fun ProfilePassView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            val displayName = profile.name.ifBlank { signedInEmail?.substringBefore("@").orEmpty().ifBlank { "Mein Profil" } }
             ProfileAvatarView(
-                name = profile.name,
+                name = displayName,
                 photoURL = profile.photoURL,
                 paletteHexes = profile.paletteHexes,
                 size = 58.dp,
@@ -131,7 +132,7 @@ fun ProfilePassView(
             }
 
             Text(
-                text = profile.name,
+                text = displayName,
                 style = WaveyTypography.serif(30f),
                 color = WaveyPalette.primaryText(isDark),
             )

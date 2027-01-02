@@ -71,7 +71,7 @@ fun WaveyRootView(
         WaveyDebugLog.i("Nav", "Route -> ${router.activeRoute.rawValue} (${router.activeRoute.title}) isDark=${router.isDark}")
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(signedInEmail) {
         launch { discoveryVM.load() }
         launch { mapVM.load() }
         launch { meetingsVM.load() }

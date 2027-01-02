@@ -33,9 +33,16 @@ class PostgresWaveyRepository(
 ) : PersonRepository, PlaceRepository, EventRepository, MeetingRepository, ProfileRepository {
 
     override suspend fun fetchPeople(): List<Person> = runCatching {
+        val uid = authService?.currentSession?.userId?.takeIf { it.isNotBlank() }
+        val query = buildList {
+            if (uid != null) {
+                add("or" to "(auth_user_id.is.null,auth_user_id.neq.$uid)")
+            }
+            add("order" to "distance_meters.asc")
+        }
         val rows = client.get(
             path = "wavey_profiles",
-            query = listOf("id" to "neq.luis", "order" to "distance_meters.asc"),
+            query = query,
             deserializer = ListSerializer(ProfileRow.serializer()),
         )
         rows.map { row ->
@@ -221,20 +228,19 @@ class PostgresWaveyRepository(
 
     override suspend fun fetchCurrentUserProfile(): UserProfile {
         val session = authService?.currentSession
-        val uid = session?.userId?.takeIf { it.isNotBlank() }
-        if (uid != null) {
-            val remote = runCatching {
-                client.get(
-                    path = "wavey_profiles",
-                    query = listOf("auth_user_id" to "eq.$uid", "limit" to "1"),
-                    deserializer = ListSerializer(ProfileRow.serializer()),
-                ).firstOrNull()
-            }.getOrNull()
-            if (remote != null) {
-                return fallback.updateCurrentUserProfile(remote.toUserProfile(uid))
-            }
-        }
-        return fallback.fetchCurrentUserProfile()
+        val uid = session?.userId?.takeIf { it.isNotBlank() } ?: return UserProfile.empty
+        val remote = client.get(
+            path = "wavey_profiles",
+            query = listOf("auth_user_id" to "eq.$uid", "limit" to "1"),
+            deserializer = ListSerializer(ProfileRow.serializer()),
+        ).firstOrNull()
+        val resolved = remote?.toUserProfile(uid) ?: UserProfile(
+            id = "user_$uid",
+            name = session.email.substringBefore("@").ifBlank { "Wavey Mitglied" },
+            age = 18, role = "", memberCode = "WVY-${uid.take(6).uppercase()}", bio = "",
+            photoURL = null, paletteHexes = listOf("#1C4852", "#D99B43"), verifiedCount = 0,
+        )
+        return fallback.updateCurrentUserProfile(resolved)
     }
 
     override suspend fun updateCurrentUserProfile(profile: UserProfile): UserProfile {
@@ -265,10 +271,17 @@ class PostgresWaveyRepository(
         return fallback.uploadCurrentUserAvatar(bytes, contentType)
     }
 
-    override suspend fun fetchCurrentUserVector(): PersonalityVector = fallback.fetchCurrentUserVector()
+    override suspend fun fetchCurrentUserVector(): PersonalityVector {
+        val uid = authService?.currentSession?.userId?.takeIf { it.isNotBlank() } ?: return PersonalityVector.balanced
+        val row = runCatching {
+            client.get("personality_vectors", listOf("profile_id" to "eq.user_$uid", "limit" to "1"), ListSerializer(VectorRow.serializer())).firstOrNull()
+        }.getOrNull() ?: return PersonalityVector.balanced
+        return PersonalityVector(row.tiefe, row.energie, row.humor, row.praesenz, row.ruhe)
+    }
+
     override suspend fun updateCurrentUserVector(vector: PersonalityVector) {
         val uid = authService?.currentSession?.userId?.takeIf { it.isNotBlank() }
-        savePersonalityVector(vector, profileId = if (uid != null) "user_$uid" else "luis")
+        if (uid != null) savePersonalityVector(vector, profileId = "user_$uid")
         fallback.updateCurrentUserVector(vector)
     }
     override suspend fun fetchKiezMedals(): List<KiezMedal> = fallback.fetchKiezMedals()

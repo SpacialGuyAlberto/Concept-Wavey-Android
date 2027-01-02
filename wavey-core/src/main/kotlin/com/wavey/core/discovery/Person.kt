@@ -56,6 +56,10 @@ data class PersonalityVector(
     val praesenz: Double = 0.80,
     val ruhe: Double = 0.78,
 ) {
+    companion object {
+        val balanced = PersonalityVector(0.5, 0.5, 0.5, 0.5, 0.5)
+    }
+
     operator fun get(axis: PersonalityAxis): Double = when (axis) {
         PersonalityAxis.TIEFE -> tiefe
         PersonalityAxis.ENERGIE -> energie
