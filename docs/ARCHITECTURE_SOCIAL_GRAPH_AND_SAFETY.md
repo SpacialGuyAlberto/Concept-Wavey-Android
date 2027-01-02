@@ -752,3 +752,57 @@ Construye en este orden exacto para poder compilar y probar cada bloque sin bloq
 | A bloquea a B | B desaparece al instante del feed/mapa/amigos de A, la amistad se borra y B no puede enviar nuevas `Wellen` ni canjear QRs de A |
 | A reporta a B con motivo `harassment` | Fila insertada en `user_reports` con `status = 'open'`; si marcó bloquear, también se ejecuta `block_user` |
 | A borra su cuenta (`delete-account`) | Se eliminan en cascada sus filas de `friendships`, `invite_tokens` y `user_blocks` |
+
+---
+
+## 11. Evolución de Producto: Doble Opt-In Silencioso Post-Encuentro *(Fase Posterior)*
+
+### 11.1 Principio de diseño ("Química orgánica IRL, cero flirting en frío")
+Cuando personas afines coinciden en micro-grupos reales (*4er-Tisch*, *Social Run*, *Kaffee & Talk*), la química humana (amistad profunda o interés 1-a-1) surge de forma natural. Wavey **prohíbe por diseño la caza en frío** (sin swipes 1-a-1, sin DMs a desconocidos, sin etiquetas de dating), pero ofrece una salida elegante, segura y 100% consentida **solo después de haberse conocido en persona**.
+
+### 11.2 Flujo UX privado post-encuentro
+Tras finalizar un encuentro verificado en grupo (3–6 participantes), la app muestra un breve *sheet* privado a cada asistente (*"Mit wem von heute möchtest du gerne wieder etwas unternehmen?"*):
+
+| Señal elegida | Etiqueta UI (DE) | Qué significa | Visibilidad |
+|---|---|---|---|
+| `wave` | 🌊 **Auf meiner Welle** | Amistad / volver a coincidir en planes y grupos | Si ambos la marcan → amistad `accepted` (`origin = 'meetup_feedback'`). |
+| `one_on_one` | ✨ **Gerne mal zu zweit** | Abierto a quedar a solas (ej. un café 1-a-1) | **100% invisible** salvo que **ambas personas** lo marquen. Si solo uno lo marca, la otra persona jamás se entera (cero incomodidad, cero rechazo público). |
+| `comfort_flag` *(privado)* | *(Check discreto)* | *"Hast du dich heute mit allen wohlgefühlt?"* | Interno de Trust & Safety: reduce silenciosamente la prioridad en mesas mixtas si se repite con distintos usuarios. |
+
+### 11.3 Arquitectura de datos y privacidad (Zero-Leak RLS)
+El requisito técnico crítico es que **el cliente NUNCA pueda consultar señales unilaterales enviadas hacia él** (ni siquiera inspeccionando tráfico PostgREST):
+
+```sql
+CREATE TABLE IF NOT EXISTS public.post_meetup_signals (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    event_id          TEXT NOT NULL,
+    sender_auth_id    UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    sender_profile_id TEXT NOT NULL REFERENCES public.wavey_profiles(id) ON DELETE CASCADE,
+    target_profile_id TEXT NOT NULL REFERENCES public.wavey_profiles(id) ON DELETE CASCADE,
+    signal_kind       TEXT NOT NULL CHECK (signal_kind IN ('wave', 'one_on_one')),
+    comfort_ok        BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (event_id, sender_profile_id, target_profile_id),
+    CHECK (sender_profile_id <> target_profile_id)
+);
+
+-- RLS estricto: un usuario SOLO puede leer las señales que ÉL envió.
+-- Nunca puede hacer SELECT sobre target_profile_id = su propio perfil.
+ALTER TABLE public.post_meetup_signals ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "post_meetup_signals_sender_only"
+    ON public.post_meetup_signals FOR SELECT TO authenticated
+    USING (sender_auth_id = (SELECT auth.uid()));
+```
+
+- **Escritura y revelación únicamente vía RPC `SECURITY DEFINER`** (`submit_post_meetup_signal(p_event_id, p_target_profile_id, p_signal_kind, p_comfort_ok)`):
+  1. Verifica que no exista bloqueo (`has_block_between`) y que ambos asistieron al encuentro.
+  2. Inserta/actualiza la señal del emisor.
+  3. Comprueba en servidor si existe la señal recíproca del destinatario para ese `event_id`:
+     - Si ambos marcaron `one_on_one` → devuelve `mutual_match = 'one_on_one'` y crea/actualiza la conexión en `friendships` habilitando el contacto directo 1-a-1.
+     - Si ambos marcaron al menos `wave` (incluyendo un caso `one_on_one` + `wave`) → devuelve únicamente `mutual_match = 'wave'` (manteniendo **en secreto** el `one_on_one` unilateral) y promueve amistad `accepted`.
+     - Si aún no hay reciprocidad → devuelve `mutual_match = 'none'`.
+
+### 11.4 Evolución del modelo actual y valor estratégico (Moat)
+- **Conexión con el código actual**: El campo `Person.theyWantMeetAgain` (`WaveyCore` / `wavey-core`) solo debe poblarse a partir de coincidencias **mutuas** resueltas en servidor, nunca desde señales unilaterales.
+- **Feedback loop de afinidad (5D → 12D)**: Cada coincidencia mutua real post-encuentro alimenta el motor de vectorización/resonancia (ver `docs/ARCHITECTURE_VECTOR_NN_VOICE_PLAN.md`), convirtiendo las señales físicas verificadas en un dataset propietario irreplicable por competidores.

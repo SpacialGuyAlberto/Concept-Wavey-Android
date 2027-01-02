@@ -240,3 +240,44 @@ flowchart LR
    - `v2.0`: Tests de contrato JSON con `/v1/discover` y fallback automático ante HTTP 500/timeout.
    - `v2.5`: Tests de circularidad de `habit_grid` y persistencia de `wavey_encounter_ratings`.
    - `v3.0`: Benchmark de latencia y paridad numérica (`< 1e-3`) entre servidor ONNX y ONNX Runtime Mobile / Core ML.
+
+---
+
+## 7. Fase de Monetización: *Wavey Workshops & Stripe Connect*
+
+**Objetivo**: Monetizar el ecosistema hiperlocal sin degradar la estética editorial ni la vibra comunitaria, aprovechando la exención de comisiones de Apple/Google para experiencias físicas presenciales y combinándola con una capa digital limpia.
+
+### 7.1 Regla de Cumplimiento App Store / Google Play (Separación Físico vs. Digital)
+
+| Línea de ingreso | Naturaleza | Pasarela obligatoria | Comisión de tienda |
+| :--- | :--- | :--- | :---: |
+| **Wavey Workshops & Erlebnisse** (cerámica, *coffee cupping*, *boulder*, *run* con coach, talleres presenciales) | **Servicio físico presencial** (App Store Guideline `3.1.3(e)` & Google Play Payments Policy) | **Stripe Connect** (Apple Pay / Google Pay / SEPA) | **0%** *(solo ~1,5%–2% Stripe)* |
+| **Mesas Curadas presenciales** (*Curated 4er-Tisch* con reserva física en local) | **Servicio físico presencial** (`3.1.3(e)`) | **Stripe Connect** | **0%** |
+| **Wavey+** (quitar banners suaves, filtros avanzados, *Resonanz-Spiegel* extendido, modo viaje) | **Servicio digital en app** | **StoreKit 2 (iOS)** / **Google Play Billing (Android)** | **15%** *(Small Business Program < \$1M/año)* |
+| **Pines / Banners Nativos Hiperlocales** (*Kiez-Empfehlung* de cafés y locales del barrio) | **B2B (negocios)** | **Portal Web B2B con Stripe** | **0%** |
+
+> **Regla crítica de App Review:** Nunca mezclar beneficios digitales (p. ej. "1 mes de Wavey+ gratis") dentro de un pago procesado con Stripe por un taller presencial.
+
+### 7.2 Principios de Producto y Economía (Sin perder el alma comunitaria)
+- **Proporción saludable del mapa (~75% comunidad gratis / ~25% experiencias de pago):** Los encuentros creados por usuarios (*4er-Tisch*, *Social Run*, *Kaffee & Talk*) son **siempre 100% gratis**. Los talleres de pago muestran una insignia transparente (`Workshop · 29 € · 3 Plätze frei`) y tienen su propio filtro/capa (`ERLEBNISSE`).
+- **Organizadores verificados (*Gastgeber-Check*):** Solo negocios o anfitriones con verificación KYC completada en **Stripe Connect Express** y política clara de cancelación pueden cobrar entradas.
+- **Split automático y fiscalidad limpia en Alemania:** Al cobrar un ticket de €30 con comisión del **12%**, Stripe transfiere automáticamente €26,40 al organizador y €3,60 a Wavey (`application_fee_amount`). Wavey solo factura y declara IVA alemán (*USt*) sobre su comisión, no sobre el ticket íntegro.
+
+### 7.3 Arquitectura Técnica (Supabase + Stripe Connect + Apps)
+
+1. **Nueva migración SQL (`wavey_workshops_and_bookings.sql`)**:
+   - `public.verified_hosts`: `profile_id`, `auth_user_id`, `business_name`, `stripe_account_id`, `onboarding_complete`, `payouts_enabled`, `verified_at`.
+   - Columnas opcionales en `calendar_events`: `is_paid_workshop BOOLEAN DEFAULT FALSE`, `price_cents INT`, `currency TEXT DEFAULT 'eur'`, `max_capacity INT`, `host_profile_id TEXT`, `refund_cutoff_hours INT DEFAULT 24`.
+   - `public.event_bookings`: `id`, `event_id`, `attendee_auth_id`, `attendee_profile_id`, `stripe_payment_intent_id`, `amount_cents`, `platform_fee_cents`, `status ('pending' | 'confirmed' | 'refunded' | 'cancelled')`, `checked_in_at`, `created_at` + **RLS** (el asistente lee sus reservas; el anfitrión lee asistentes confirmados de sus propios eventos).
+2. **Edge Functions en Supabase (`supabase/functions/`)**:
+   - `stripe-connect-onboard`: genera cuenta Stripe Connect Express y devuelve URL de onboarding KYC al negocio/anfitrión.
+   - `create-workshop-checkout`: valida aforo disponible y ausencia de bloqueos (`has_block_between`), crea el `PaymentIntent` con `application_fee_amount` + `transfer_data[destination]` y devuelve `client_secret` + `ephemeralKey`.
+   - `stripe-webhook`: valida `Stripe-Signature`, marca `event_bookings.status = 'confirmed'` en `payment_intent.succeeded`, añade al usuario a `attendee_ids` y gestiona reembolsos automáticos dentro de la ventana permitida.
+3. **Integración Móvil (Android & iOS)**:
+   - SDK oficial **Stripe PaymentSheet** (`com.stripe:stripe-android` en Android / `StripePaymentSheet` SPM en iOS) para checkout nativo en 2 toques con Google Pay / Apple Pay / SEPA.
+   - Ticket QR integrado en `AcceptedMeetingsView` para check-in en el local (que además suma sello verificado en comunidad).
+
+### 7.4 Criterios de Aceptación (Monetización)
+- Reserva y pago end-to-end en modo Test de Stripe con split automático (`application_fee_amount`) y actualización vía webhook en `< 3 s`.
+- Reembolso automático verificado si el usuario cancela antes de `refund_cutoff_hours` o si el anfitrión cancela el taller.
+- Aprobación en App Store Review y Play Console sin objeciones bajo `3.1.3(e)`.
